@@ -1596,3 +1596,49 @@ body {
         padding: 4px 10px;
     }
 }
+
+/* ==========================================================================
+   14. FOTOS DE HABITACIONES — miniaturas en la tabla
+   ========================================================================== */
+.room-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    object-fit: cover;
+    border: 1px solid var(--glass-border);
+    display: block;
+    background: rgba(0, 0, 0, 0.03);
+}
+
+.room-thumb-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-sub);
+}
+
+[data-theme="dark"] .room-thumb {
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.room-detail-photo {
+    width: 100%;
+    height: 220px;
+    border-radius: 14px;
+    object-fit: cover;
+    border: 1px solid var(--glass-border);
+    display: block;
+    margin-bottom: 18px;
+    background: rgba(0, 0, 0, 0.03);
+}
+
+.room-detail-photo.room-thumb-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-sub);
+}
+
+[data-theme="dark"] .room-detail-photo {
+    background: rgba(255, 255, 255, 0.04);
+}
