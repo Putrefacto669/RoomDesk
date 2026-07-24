@@ -1,0 +1,13 @@
+# ============================================================
+# Cloudflare Pages — redirecciones
+# Este archivo crea URLs cortas y limpias para compartir con
+# clientes, sin necesidad de mover ni renombrar carpetas.
+# Debe ir en la RAÍZ del repo (mismo nivel que sw.js, README.md).
+# ============================================================
+
+# Login — la raíz del sitio muestra directo la pantalla de acceso
+/                      /Login/index.html                              200
+
+# Booking Engine — link corto para compartir con huéspedes
+/reservar              /Booking%20Engine/Reservas/index.html        200
+/reservar/mi-reserva   /Booking%20Engine/Reservas/mi-reserva.html   200
