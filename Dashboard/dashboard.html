@@ -36,8 +36,7 @@
                 <h1>RoomDesk</h1>
             </div>
             <div class="header-actions">
-                <div id="offline-badge-mobile" class="offline-badge" role="status" aria-live="polite"
-                    style="display:none;">
+                <div id="offline-badge-mobile" class="offline-badge" role="status" aria-live="polite" style="display:none;">
                     <span class="offline-dot" aria-hidden="true"></span>
                     <span id="offline-text-mobile">Offline</span>
                 </div>
@@ -117,6 +116,19 @@
                                 <line x1="9" y1="3" x2="9" y2="21"></line>
                             </svg>
                             <span>Habitaciones</span>
+                        </div>
+                    </button>
+
+                    <button class="nav-btn">
+                        <div class="btn-content">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                            <span>Calendario</span>
                         </div>
                     </button>
 
@@ -344,6 +356,31 @@
                 </div>
             </section>
 
+            <!-- ================================================
+                 CALENDARIO DE RESERVAS
+                 ================================================ -->
+            <section id="calendar-section" style="display:none;" aria-label="Calendario de reservas">
+                <div class="calendar-header">
+                    <div class="calendar-month-nav">
+                        <button class="btn-icon" id="btn-cal-prev" aria-label="Mes anterior">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        </button>
+                        <button class="btn-secondary" id="btn-cal-today">Hoy</button>
+                        <button class="btn-icon" id="btn-cal-next" aria-label="Mes siguiente">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        </button>
+                    </div>
+                    <h3 id="calendar-month-label">Mes</h3>
+                    <div class="calendar-legend">
+                        <span><i class="cal-dot cal-dot-reserved"></i> Reservada</span>
+                        <span><i class="cal-dot cal-dot-occupied"></i> Ocupada</span>
+                        <span><i class="cal-dot cal-dot-available"></i> Disponible</span>
+                        <span><i class="cal-dot cal-dot-past"></i> Pasado</span>
+                    </div>
+                </div>
+                <div id="calendar-rooms-container"></div>
+            </section>
+
         </main>
     </div>
 
@@ -399,10 +436,10 @@
         // ============================================================
         // Drawer móvil — abrir/cerrar el menú lateral
         // ============================================================
-        const btnHamburger = document.getElementById('btn-hamburger');
+        const btnHamburger  = document.getElementById('btn-hamburger');
         const btnCloseDrawer = document.getElementById('btn-close-drawer');
         const drawerBackdrop = document.getElementById('drawer-backdrop');
-        const sidebarEl = document.getElementById('sidebar');
+        const sidebarEl       = document.getElementById('sidebar');
 
         function openDrawer() {
             sidebarEl.classList.add('open');
@@ -413,7 +450,7 @@
             drawerBackdrop.classList.remove('open');
         }
 
-        if (btnHamburger) btnHamburger.addEventListener('click', openDrawer);
+        if (btnHamburger)   btnHamburger.addEventListener('click', openDrawer);
         if (btnCloseDrawer) btnCloseDrawer.addEventListener('click', closeDrawer);
         if (drawerBackdrop) drawerBackdrop.addEventListener('click', closeDrawer);
 
@@ -427,8 +464,8 @@
         // Sincroniza el badge offline del header móvil con el del desktop
         function syncMobileOfflineBadge() {
             const desktopBadge = document.getElementById('offline-badge');
-            const mobileBadge = document.getElementById('offline-badge-mobile');
-            const mobileText = document.getElementById('offline-text-mobile');
+            const mobileBadge  = document.getElementById('offline-badge-mobile');
+            const mobileText   = document.getElementById('offline-text-mobile');
             if (!desktopBadge || !mobileBadge) return;
             const visible = desktopBadge.style.display !== 'none';
             mobileBadge.style.display = visible ? 'flex' : 'none';
