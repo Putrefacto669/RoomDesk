@@ -674,11 +674,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             // Reservaciones de ESTA habitación (comparamos por número, igual que el resto del sistema)
             const roomReservations = guestsReservationsData.filter(r => r.room === room.number && r.status !== 'cancelled');
 
-            function getDayStatus(dateStr) {
-                if (dateStr < todayStr) return 'past';
+            function getDayInfo(dateStr) {
                 const match = roomReservations.find(r => dateStr >= r.checkin && dateStr < r.checkout);
-                if (!match) return 'available';
-                return match.status === 'confirmed' ? 'occupied' : 'reserved';
+                if (dateStr < todayStr) return { status: 'past', reservation: match || null };
+                if (!match) return { status: 'available', reservation: null };
+                return {
+                    status: match.status === 'confirmed' ? 'occupied' : 'reserved',
+                    reservation: match
+                };
             }
 
             const weekdayHeaders = ['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB']
@@ -689,9 +692,17 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             const dayCells = Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
                 const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                const status  = getDayStatus(dateStr);
+                const { status, reservation } = getDayInfo(dateStr);
                 const isToday = dateStr === todayStr;
-                return `<div class="cal-day cal-${status}${isToday ? ' cal-today' : ''}" title="${dateStr}">${day}</div>`;
+
+                // Tooltip nativo con check-in/check-out cuando hay reserva; si no, solo la fecha
+                const tooltip = reservation
+                    ? `${reservation.name}\nCheck-in: ${reservation.checkin}\nCheck-out: ${reservation.checkout}`
+                    : dateStr;
+
+                const recordAttr = reservation ? ` data-record-id="${reservation.id}"` : '';
+
+                return `<div class="cal-day cal-${status}${isToday ? ' cal-today' : ''}" title="${tooltip}"${recordAttr}>${day}</div>`;
             }).join('');
 
             return `
@@ -708,6 +719,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                 </div>
             `;
         }).join('');
+
+        // Click en un día con reserva → abre la misma ficha de detalle que usa Reservaciones
+        container.querySelectorAll('.cal-day[data-record-id]').forEach(cell => {
+            cell.addEventListener('click', () => {
+                const recordId = cell.getAttribute('data-record-id');
+                const record = guestsReservationsData.find(r => r.id == recordId);
+                if (record) openViewDetailModal(record);
+            });
+        });
     }
 
     const btnCalPrev  = document.getElementById('btn-cal-prev');
