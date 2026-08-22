@@ -21,8 +21,10 @@ const PROPERTY_IMAGE_FOLDER = {
 
 function getRoomImagePath(roomNumber) {
     const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
-    // ../assets/ porque este script vive dentro de /Dashboard/
-    return `../assets/${folder}/${roomNumber}.jpg`;
+    // encodeURIComponent evita que espacios/paréntesis en el número
+    // (ej. "101 (6 camas)") rompan la URL de la imagen.
+    // El ARCHIVO en disco debe llamarse igual, espacios y paréntesis incluidos.
+    return `../assets/${folder}/${encodeURIComponent(roomNumber)}.jpg`;
 }
 
 // Si la foto no existe, reemplaza el <img> por un ícono placeholder gris
@@ -153,9 +155,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     // 4. PERSONALIZACIÓN DE UI
     // ==========================================
     const savedUser = localStorage.getItem("user_name") || "oasistraveler";
-    const userRole = localStorage.getItem("user_role") || "admin";
+    const userRole  = localStorage.getItem("user_role")  || "admin";
     const userAvatar = localStorage.getItem("user_avatar") || "👤";
-    const userHotel = localStorage.getItem("user_hotel") || "";
+    const userHotel  = localStorage.getItem("user_hotel")  || "";
 
     document.querySelectorAll(".user-name").forEach(el => el.textContent = savedUser);
 
@@ -325,24 +327,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     // ==========================================
     // 6. VARIABLES DE DOM
     // ==========================================
-    const navButtons = document.querySelectorAll(".nav-btn");
-    const themeBtn = document.getElementById("theme-btn");
-    const crudSubtitle = document.getElementById("crud-subtitle");
+    const navButtons       = document.querySelectorAll(".nav-btn");
+    const themeBtn         = document.getElementById("theme-btn");
+    const crudSubtitle     = document.getElementById("crud-subtitle");
     const crudActionsPanel = document.getElementById("crud-actions-panel");
-    const btnAddRecord = document.getElementById("btn-add-record");
+    const btnAddRecord     = document.getElementById("btn-add-record");
     const dashboardCardsSection = document.getElementById("dashboard-cards-section");
-    const mainDataBox = document.getElementById("main-data-box");
-    const dataBoxTitle = document.getElementById("data-box-title");
-    const dashboardPlaceholder = document.getElementById("dashboard-placeholder");
-    const crudTableContainer = document.getElementById("crud-table-container");
-    const crudTableHead = document.getElementById("crud-table-head");
-    const tableBody = document.getElementById("crud-table-body");
-    const crudModal = document.getElementById("crud-modal");
-    const crudForm = document.getElementById("crud-form");
-    const modalTitle = document.getElementById("modal-title");
-    const modalFormFields = document.getElementById("modal-form-fields");
-    const btnCloseModal = document.getElementById("btn-close-modal");
-    const recordIdInput = document.getElementById("record-id");
+    const mainDataBox      = document.getElementById("main-data-box");
+    const dataBoxTitle     = document.getElementById("data-box-title");
+    const dashboardPlaceholder  = document.getElementById("dashboard-placeholder");
+    const crudTableContainer    = document.getElementById("crud-table-container");
+    const crudTableHead    = document.getElementById("crud-table-head");
+    const tableBody        = document.getElementById("crud-table-body");
+    const crudModal        = document.getElementById("crud-modal");
+    const crudForm         = document.getElementById("crud-form");
+    const modalTitle       = document.getElementById("modal-title");
+    const modalFormFields  = document.getElementById("modal-form-fields");
+    const btnCloseModal    = document.getElementById("btn-close-modal");
+    const recordIdInput    = document.getElementById("record-id");
 
     // FIX: la clase correcta es .nav-items, no .nav-menu (que no existe en el HTML)
     let activePill = document.querySelector(".active-pill");
@@ -357,11 +359,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     // ==========================================
     // 7. DATA STORE
     // ==========================================
-    let guestsData = [];
+    let guestsData             = [];
     let guestsReservationsData = [];
-    let roomsData = [];
-    let billingData = [];
-    let currentSection = "Dashboard";
+    let roomsData              = [];
+    let billingData            = [];
+    let currentSection         = "Dashboard";
 
     // ==========================================
     // 8. ANIMACIÓN DE LA PÍLDORA
@@ -374,12 +376,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             : "none";
 
         if (window.innerWidth <= 768) {
-            activePill.style.height = `${btn.offsetHeight}px`;
-            activePill.style.width = `${btn.offsetWidth}px`;
+            activePill.style.height    = `${btn.offsetHeight}px`;
+            activePill.style.width     = `${btn.offsetWidth}px`;
             activePill.style.transform = `translateX(${btn.offsetLeft}px)`;
         } else {
-            activePill.style.height = `${btn.offsetHeight}px`;
-            activePill.style.width = "auto";
+            activePill.style.height    = `${btn.offsetHeight}px`;
+            activePill.style.width     = "auto";
             activePill.style.transform = `translateY(${btn.offsetTop}px)`;
         }
     }
@@ -429,7 +431,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         renderReportsList();
     }
 
-    window.deleteReport = function (reportId) {
+    window.deleteReport = function(reportId) {
         savedReports = savedReports.filter(r => r.id !== reportId);
         localStorage.setItem('saved_reports', JSON.stringify(savedReports));
         renderReportsList();
@@ -458,13 +460,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         `).join('');
     }
 
-    window.downloadReport = function (reportId) {
+    window.downloadReport = function(reportId) {
         const report = savedReports.find(r => r.id === reportId);
         if (report && report.content) {
             const blob = new Blob([report.content], { type: 'text/html' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
             a.download = `${report.name}.html`;
             a.click();
             URL.revokeObjectURL(url);
@@ -474,35 +476,35 @@ document.addEventListener("DOMContentLoaded", async () => {
     // FIX: renderStatusBadge usa variables CSS en vez de colores hardcodeados
     function renderStatusBadge(status) {
         const map = {
-            pending: { label: 'Pendiente', style: 'background:rgba(255,159,10,0.15); color:var(--warning-color);' },
+            pending:   { label: 'Pendiente',  style: 'background:rgba(255,159,10,0.15); color:var(--warning-color);' },
             confirmed: { label: 'Confirmada', style: 'background:rgba(26,204,60,0.15);  color:var(--success-color);' },
-            cancelled: { label: 'Cancelada', style: 'background:rgba(255,55,95,0.15);  color:var(--danger-color);' }
+            cancelled: { label: 'Cancelada',  style: 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'  }
         };
         const { label, style } = map[status] || map.pending;
         return `<span class="badge-channel" style="${style} border:none; font-weight:700;">${label}</span>`;
     }
 
     function generateReportPreview() {
-        const reportType = document.getElementById('report-type').value;
-        const dateFrom = document.getElementById('report-date-from').value;
-        const dateTo = document.getElementById('report-date-to').value;
-        const previewDiv = document.getElementById('preview-content');
+        const reportType       = document.getElementById('report-type').value;
+        const dateFrom         = document.getElementById('report-date-from').value;
+        const dateTo           = document.getElementById('report-date-to').value;
+        const previewDiv       = document.getElementById('preview-content');
         const previewContainer = document.getElementById('report-preview');
 
         let data = [], title = '', headers = [];
 
         switch (reportType) {
             case 'reservations':
-                title = 'Reporte de Reservaciones';
+                title   = 'Reporte de Reservaciones';
                 headers = ['Huésped', 'Habitación', 'Check-In', 'Check-Out', 'Monto', 'Estado'];
-                data = guestsReservationsData.map(g => [g.name, g.room, g.checkin, g.checkout, `Q${g.price}`, renderStatusBadge(g.status)]);
+                data    = guestsReservationsData.map(g => [g.name, g.room, g.checkin, g.checkout, `Q${g.price}`, renderStatusBadge(g.status)]);
                 break;
             case 'occupancy': {
-                title = 'Reporte de Ocupación';
-                const total = roomsData.length;
+                title   = 'Reporte de Ocupación';
+                const total    = roomsData.length;
                 const occupied = roomsData.filter(r => r.status === 'Ocupada').length;
                 headers = ['Métrica', 'Valor'];
-                data = [
+                data    = [
                     ['Total Habitaciones', total],
                     ['Ocupadas', occupied],
                     ['Libres', total - occupied],
@@ -511,21 +513,21 @@ document.addEventListener("DOMContentLoaded", async () => {
                 break;
             }
             case 'guests':
-                title = 'Reporte de Huéspedes';
+                title   = 'Reporte de Huéspedes';
                 headers = ['Nombre', 'Email', 'Teléfono'];
-                data = guestsData.map(g => [g.name, g.email, g.phone]);
+                data    = guestsData.map(g => [g.name, g.email, g.phone]);
                 break;
             case 'revenue': {
-                title = 'Reporte de Ingresos';
+                title   = 'Reporte de Ingresos';
                 const totalRevenue = guestsReservationsData.reduce((sum, g) => sum + g.price, 0);
                 headers = ['Concepto', 'Monto'];
-                data = [['Reservaciones', `Q${totalRevenue}`], ['Total', `Q${totalRevenue}`]];
+                data    = [['Reservaciones', `Q${totalRevenue}`], ['Total', `Q${totalRevenue}`]];
                 break;
             }
             case 'consumptions':
-                title = 'Reporte de Consumos';
+                title   = 'Reporte de Consumos';
                 headers = ['Concepto', 'Categoría', 'Fecha', 'Monto'];
-                data = billingData.map(b => [b.item, b.category, b.date, `Q${b.amount}`]);
+                data    = billingData.map(b => [b.item, b.category, b.date, `Q${b.amount}`]);
                 break;
         }
 
@@ -542,31 +544,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     async function generateAndSaveReport() {
-        const reportType = document.getElementById('report-type').value;
-        const dateFrom = document.getElementById('report-date-from').value;
-        const dateTo = document.getElementById('report-date-to').value;
+        const reportType  = document.getElementById('report-type').value;
+        const dateFrom    = document.getElementById('report-date-from').value;
+        const dateTo      = document.getElementById('report-date-to').value;
         const generateBtn = document.getElementById('btn-generate-pdf');
         const originalHTML = generateBtn.innerHTML;
 
         generateBtn.innerHTML = '⏳ Generando PDF...';
-        generateBtn.disabled = true;
+        generateBtn.disabled  = true;
 
         const dataMap = {
             reservations: guestsReservationsData.map(g => ({
                 name: g.name, room: g.room, checkin: g.checkin, checkout: g.checkout,
                 monto: g.price, channel: g.channel, email: g.email, phone: g.phone, status: g.status
             })),
-            guests: guestsData.map(g => ({ name: g.name, email: g.email, phone: g.phone })),
-            occupancy: roomsData.map(r => ({ number: r.number, type: r.type, status: r.status, price: r.price })),
-            revenue: guestsReservationsData.map(g => ({ name: g.name, monto: g.price })),
+            guests:       guestsData.map(g => ({ name: g.name, email: g.email, phone: g.phone })),
+            occupancy:    roomsData.map(r => ({ number: r.number, type: r.type, status: r.status, price: r.price })),
+            revenue:      guestsReservationsData.map(g => ({ name: g.name, monto: g.price })),
             consumptions: billingData.map(b => ({ item: b.item, category: b.category, monto: b.amount, date: b.date }))
         };
 
         try {
             const response = await fetch('https://roomdesk.onrender.com/api/generate-pdf', {
-                method: 'POST',
+                method:  'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ report_type: reportType, data: dataMap[reportType] || [], fecha_inicio: dateFrom, fecha_fin: dateTo })
+                body:    JSON.stringify({ report_type: reportType, data: dataMap[reportType] || [], fecha_inicio: dateFrom, fecha_fin: dateTo })
             });
 
             if (!response.ok) {
@@ -578,7 +580,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (blob.type !== 'application/pdf') throw new Error('El servidor no devolvió un PDF válido.');
 
             const url = window.URL.createObjectURL(blob);
-            const a = Object.assign(document.createElement('a'), { style: 'display:none', href: url, download: `reporte_${reportType}_${Date.now()}.pdf` });
+            const a   = Object.assign(document.createElement('a'), { style: 'display:none', href: url, download: `reporte_${reportType}_${Date.now()}.pdf` });
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
@@ -593,24 +595,24 @@ document.addEventListener("DOMContentLoaded", async () => {
             alert(`❌ Error al generar el reporte:\n${error.message}`);
         } finally {
             generateBtn.innerHTML = originalHTML;
-            generateBtn.disabled = false;
+            generateBtn.disabled  = false;
         }
     }
 
     function mostrarModuloReportes() {
         const reportsSection = document.getElementById('reports-section');
-        if (reportsSection) reportsSection.style.display = 'block';
+        if (reportsSection)      reportsSection.style.display      = 'block';
         if (dashboardCardsSection) dashboardCardsSection.style.display = 'none';
-        if (crudActionsPanel) crudActionsPanel.style.display = 'none';
-        if (crudTableContainer) crudTableContainer.style.display = 'none';
-        if (mainDataBox) mainDataBox.style.display = 'none';
+        if (crudActionsPanel)    crudActionsPanel.style.display    = 'none';
+        if (crudTableContainer)  crudTableContainer.style.display  = 'none';
+        if (mainDataBox)         mainDataBox.style.display         = 'none';
 
-        const today = new Date().toISOString().split('T')[0];
-        const thirtyAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-        const fromInput = document.getElementById('report-date-from');
-        const toInput = document.getElementById('report-date-to');
+        const today        = new Date().toISOString().split('T')[0];
+        const thirtyAgo    = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const fromInput    = document.getElementById('report-date-from');
+        const toInput      = document.getElementById('report-date-to');
         if (fromInput && !fromInput.value) fromInput.value = thirtyAgo;
-        if (toInput && !toInput.value) toInput.value = today;
+        if (toInput   && !toInput.value)   toInput.value   = today;
         renderReportsList();
     }
 
@@ -618,13 +620,112 @@ document.addEventListener("DOMContentLoaded", async () => {
     function ocultarModuloReportes() {
         const reportsSection = document.getElementById('reports-section');
         if (reportsSection) reportsSection.style.display = 'none';
-        if (mainDataBox) mainDataBox.style.display = 'flex';
-        if (dataBoxTitle) dataBoxTitle.style.display = 'block';
+        if (mainDataBox)    mainDataBox.style.display    = 'flex';
+        if (dataBoxTitle)   dataBoxTitle.style.display   = 'block';
         // Las cards solo se muestran desde renderDynamicModule cuando la sección es Dashboard
         if (currentSection !== "Dashboard" && dashboardCardsSection) {
             dashboardCardsSection.style.display = 'none';
         }
     }
+
+    // ==========================================
+    // 10.5 CALENDARIO DE RESERVAS
+    // ==========================================
+    let calendarViewDate = new Date(); // primer día visible del mes actual
+
+    function mostrarModuloCalendario() {
+        const calendarSection = document.getElementById('calendar-section');
+        const contentData     = document.querySelector('.content-data');
+        if (calendarSection) calendarSection.style.display = 'block';
+        if (contentData)     contentData.style.display     = 'none';
+        if (dashboardCardsSection) dashboardCardsSection.style.display = 'none';
+        if (crudActionsPanel)      crudActionsPanel.style.display      = 'none';
+        renderCalendar();
+    }
+
+    function ocultarModuloCalendario() {
+        const calendarSection = document.getElementById('calendar-section');
+        const contentData     = document.querySelector('.content-data');
+        if (calendarSection) calendarSection.style.display = 'none';
+        if (contentData)     contentData.style.display     = 'block';
+    }
+
+    function renderCalendar() {
+        const label     = document.getElementById('calendar-month-label');
+        const container = document.getElementById('calendar-rooms-container');
+        if (!label || !container) return;
+
+        const year  = calendarViewDate.getFullYear();
+        const month = calendarViewDate.getMonth(); // 0-11
+        const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+        label.textContent = `${monthNames[month]} ${year}`;
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const firstDayOfMonth = new Date(year, month, 1);
+        const startWeekday = firstDayOfMonth.getDay(); // 0 = domingo
+        const daysInMonth  = new Date(year, month + 1, 0).getDate();
+
+        if (!roomsData || roomsData.length === 0) {
+            container.innerHTML = '<p style="text-align:center; color:var(--text-sub); padding:32px;">No hay habitaciones registradas todavía.</p>';
+            return;
+        }
+
+        container.innerHTML = roomsData.map(room => {
+            // Reservaciones de ESTA habitación (comparamos por número, igual que el resto del sistema)
+            const roomReservations = guestsReservationsData.filter(r => r.room === room.number && r.status !== 'cancelled');
+
+            function getDayStatus(dateStr) {
+                if (dateStr < todayStr) return 'past';
+                const match = roomReservations.find(r => dateStr >= r.checkin && dateStr < r.checkout);
+                if (!match) return 'available';
+                return match.status === 'confirmed' ? 'occupied' : 'reserved';
+            }
+
+            const weekdayHeaders = ['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB']
+                .map(d => `<div class="cal-weekday">${d}</div>`).join('');
+
+            const emptyCells = Array.from({ length: startWeekday })
+                .map(() => `<div class="cal-day cal-empty"></div>`).join('');
+
+            const dayCells = Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const status  = getDayStatus(dateStr);
+                const isToday = dateStr === todayStr;
+                return `<div class="cal-day cal-${status}${isToday ? ' cal-today' : ''}" title="${dateStr}">${day}</div>`;
+            }).join('');
+
+            return `
+                <div class="calendar-room-block">
+                    <div class="calendar-room-header">
+                        <div class="room-number">${room.number}</div>
+                        <div class="room-meta">${room.type} — Q${room.price}/noche</div>
+                    </div>
+                    <div class="calendar-grid">
+                        ${weekdayHeaders}
+                        ${emptyCells}
+                        ${dayCells}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    const btnCalPrev  = document.getElementById('btn-cal-prev');
+    const btnCalNext  = document.getElementById('btn-cal-next');
+    const btnCalToday = document.getElementById('btn-cal-today');
+
+    if (btnCalPrev)  btnCalPrev.addEventListener('click', () => {
+        calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() - 1, 1);
+        renderCalendar();
+    });
+    if (btnCalNext)  btnCalNext.addEventListener('click', () => {
+        calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() + 1, 1);
+        renderCalendar();
+    });
+    if (btnCalToday) btnCalToday.addEventListener('click', () => {
+        calendarViewDate = new Date();
+        renderCalendar();
+    });
 
     // ==========================================
     // 11. CRUD: RESERVACIONES
@@ -743,20 +844,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     function renderDynamicModule() {
         if (!tableBody || !crudTableHead) return;
 
-        tableBody.innerHTML = "";
+        tableBody.innerHTML    = "";
         crudTableHead.innerHTML = "";
         ocultarModuloReportes();
 
+        // --- CALENDARIO ---
+        if (currentSection === "Calendario") {
+            mostrarModuloCalendario();
+            return;
+        }
+        ocultarModuloCalendario();
+
         // --- DASHBOARD ---
         if (currentSection === "Dashboard") {
-            if (crudTitle) crudTitle.textContent = `Bienvenido de nuevo, ${savedUser}`;
+            if (crudTitle)    crudTitle.textContent    = `Bienvenido de nuevo, ${savedUser}`;
             if (crudSubtitle) crudSubtitle.textContent = "Resumen de ocupación para hoy.";
             if (dataBoxTitle) dataBoxTitle.textContent = "Check-ins / Check-outs de hoy (datos en vivo)";
 
             if (dashboardCardsSection) dashboardCardsSection.style.display = "grid";
-            if (crudActionsPanel) crudActionsPanel.style.display = "none";
-            if (dashboardPlaceholder) dashboardPlaceholder.style.display = "none";
-            if (crudTableContainer) crudTableContainer.style.display = "block";
+            if (crudActionsPanel)      crudActionsPanel.style.display      = "none";
+            if (dashboardPlaceholder)  dashboardPlaceholder.style.display  = "none";
+            if (crudTableContainer)    crudTableContainer.style.display    = "block";
 
             crudTableHead.innerHTML = `<tr><th>Huésped</th><th>Habitación</th><th>Estado de Tránsito</th><th>Canal</th><th>Detalles rápidos</th></tr>`;
 
@@ -767,9 +875,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             } else {
                 guestsReservationsData.forEach(guest => {
                     let badge = '';
-                    if (guest.checkin === today) badge = `<span class="badge-channel" style="background:rgba(26,204,60,0.15); color:var(--success-color); border:none;">➡ Entrada Hoy</span>`;
+                    if      (guest.checkin  === today) badge = `<span class="badge-channel" style="background:rgba(26,204,60,0.15); color:var(--success-color); border:none;">➡ Entrada Hoy</span>`;
                     else if (guest.checkout === today) badge = `<span class="badge-channel" style="background:rgba(255,55,95,0.15);  color:var(--danger-color);  border:none;">⬅ Salida Hoy</span>`;
-                    else badge = `<span class="badge-channel" style="color:var(--text-sub);">En Curso</span>`;
+                    else                               badge = `<span class="badge-channel" style="color:var(--text-sub);">En Curso</span>`;
 
                     const tr = document.createElement("tr");
                     tr.setAttribute("data-record-id", guest.id);
@@ -790,16 +898,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         // --- SECCIONES CON TABLA ---
         if (dashboardCardsSection) dashboardCardsSection.style.display = "none";
-        if (dashboardPlaceholder) dashboardPlaceholder.style.display = "none";
-        if (crudTableContainer) crudTableContainer.style.display = "block";
-        if (crudTitle) crudTitle.textContent = currentSection;
+        if (dashboardPlaceholder)  dashboardPlaceholder.style.display  = "none";
+        if (crudTableContainer)    crudTableContainer.style.display    = "block";
+        if (crudTitle)    crudTitle.textContent    = currentSection;
         if (dataBoxTitle) dataBoxTitle.textContent = `Registros en Módulo ${currentSection}`;
 
         switch (currentSection) {
 
             case "Reservaciones":
-                if (crudSubtitle) crudSubtitle.textContent = "Datos completos con habitación, fechas, precio y canal.";
-                if (crudActionsPanel) crudActionsPanel.style.display = "flex";
+                if (crudSubtitle)     crudSubtitle.textContent          = "Datos completos con habitación, fechas, precio y canal.";
+                if (crudActionsPanel) crudActionsPanel.style.display    = "flex";
                 crudTableHead.innerHTML = `<tr><th>Huésped</th><th>Habitación</th><th>Check-In / Out</th><th>Precio</th><th>Canal</th><th>Estado</th><th>Contacto</th><th>Acciones</th></tr>`;
                 if (guestsReservationsData.length === 0) {
                     tableBody.innerHTML = '<tr class="row-empty"><td colspan="8" style="text-align:center; color:var(--text-sub); padding:32px;">No hay reservaciones registradas.</td></tr>';
@@ -824,7 +932,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             // FIX: "Huéspedes" con acento — coincide con el texto del botón del nav
             case "Huéspedes":
-                if (crudSubtitle) crudSubtitle.textContent = "Registro de personas: nombre, correo y teléfono.";
+                if (crudSubtitle)     crudSubtitle.textContent       = "Registro de personas: nombre, correo y teléfono.";
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Nombre</th><th>Correo Electrónico</th><th>Teléfono</th><th>Acciones</th></tr>`;
                 if (guestsData.length === 0) {
@@ -845,7 +953,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 break;
 
             case "Habitaciones":
-                if (crudSubtitle) crudSubtitle.textContent = "Inventario de habitaciones, tarifas y disponibilidad.";
+                if (crudSubtitle)     crudSubtitle.textContent       = "Inventario de habitaciones, tarifas y disponibilidad.";
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Foto</th><th>Nº Habitación</th><th>Tipología</th><th>Precio Base</th><th>Estado Actual</th><th>Acciones</th></tr>`;
                 if (roomsData.length === 0) {
@@ -853,8 +961,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 } else {
                     roomsData.forEach(room => {
                         const statusStyles = {
-                            'Disponible': 'background:rgba(26,204,60,0.15);  color:var(--success-color);',
-                            'Ocupada': 'background:rgba(10,132,255,0.15); color:#0a84ff;',
+                            'Disponible':    'background:rgba(26,204,60,0.15);  color:var(--success-color);',
+                            'Ocupada':       'background:rgba(10,132,255,0.15); color:#0a84ff;',
                             'Mantenimiento': 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'
                         };
                         const style = statusStyles[room.status] || statusStyles['Disponible'];
@@ -876,7 +984,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 break;
 
             case "Consumo":
-                if (crudSubtitle) crudSubtitle.textContent = "Gastos adicionales, restaurante y minibar.";
+                if (crudSubtitle)     crudSubtitle.textContent       = "Gastos adicionales, restaurante y minibar.";
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Habitación</th><th>Concepto</th><th>Categoría</th><th>Fecha</th><th>Importe</th><th>Acciones</th></tr>`;
                 if (billingData.length === 0) {
@@ -936,8 +1044,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 </div>`;
         } else if (currentSection === "Habitaciones") {
             const statusStyles = {
-                'Disponible': 'background:rgba(26,204,60,0.15);  color:var(--success-color);',
-                'Ocupada': 'background:rgba(10,132,255,0.15); color:#0a84ff;',
+                'Disponible':    'background:rgba(26,204,60,0.15);  color:var(--success-color);',
+                'Ocupada':       'background:rgba(10,132,255,0.15); color:#0a84ff;',
                 'Mantenimiento': 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'
             };
             const style = statusStyles[record.status] || statusStyles['Disponible'];
@@ -978,7 +1086,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         if (currentSection === "Reservaciones" || currentSection === "Dashboard") {
             const guestOptions = guestsData.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
-            const roomOptions = roomsData.map(r => `<option value="${r.number}" data-price="${r.price}">${r.number} — ${r.type} (Q${r.price})</option>`).join('');
+            const roomOptions  = roomsData.map(r => `<option value="${r.number}" data-price="${r.price}">${r.number} — ${r.type} (Q${r.price})</option>`).join('');
             modalFormFields.innerHTML = `
                 <div class="form-group">
                     <label>Huésped</label>
@@ -1026,7 +1134,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
             }
 
-            // FIX: "Huéspedes" con acento
+        // FIX: "Huéspedes" con acento
         } else if (currentSection === "Huéspedes") {
             modalFormFields.innerHTML = `
                 <div class="form-group"><label>Nombre Completo</label><input type="text" id="input-guest-name" required placeholder="Ej. Juan Pérez"></div>
@@ -1081,41 +1189,41 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function readFormData() {
         if (currentSection === "Habitaciones") return { number: document.getElementById("input-room-number")?.value || "", type: document.getElementById("input-room-type")?.value || "Doble", price: parseFloat(document.getElementById("input-room-price")?.value || 0), status: document.getElementById("input-room-status")?.value || "Disponible" };
-        if (currentSection === "Consumo") return { room: document.getElementById("input-consumption-room")?.value || "", item: document.getElementById("input-consumption-item")?.value || "", category: document.getElementById("input-consumption-category")?.value || "Restaurante", amount: parseFloat(document.getElementById("input-consumption-amount")?.value || 0) };
+        if (currentSection === "Consumo")      return { room: document.getElementById("input-consumption-room")?.value || "", item: document.getElementById("input-consumption-item")?.value || "", category: document.getElementById("input-consumption-category")?.value || "Restaurante", amount: parseFloat(document.getElementById("input-consumption-amount")?.value || 0) };
         // FIX: "Huéspedes" con acento
-        if (currentSection === "Huéspedes") return { name: document.getElementById("input-guest-name")?.value || "", email: document.getElementById("input-guest-email")?.value || "", phone: document.getElementById("input-guest-phone")?.value || "" };
+        if (currentSection === "Huéspedes")    return { name: document.getElementById("input-guest-name")?.value || "", email: document.getElementById("input-guest-email")?.value || "", phone: document.getElementById("input-guest-phone")?.value || "" };
         return { guestId: document.getElementById("input-guest")?.value || "", room: document.getElementById("input-room")?.value || "", price: parseFloat(document.getElementById("input-price")?.value || 0), checkin: document.getElementById("input-checkin")?.value || "", checkout: document.getElementById("input-checkout")?.value || "", channel: document.getElementById("input-channel")?.value || "direct", status: document.getElementById("input-status")?.value || "pending" };
     }
 
     function fillFormForEdit(record) {
         if (currentSection === "Habitaciones") {
             document.getElementById("input-room-number") && (document.getElementById("input-room-number").value = record.number || '');
-            document.getElementById("input-room-type") && (document.getElementById("input-room-type").value = record.type || 'Doble');
-            document.getElementById("input-room-price") && (document.getElementById("input-room-price").value = record.price || '');
+            document.getElementById("input-room-type")   && (document.getElementById("input-room-type").value   = record.type   || 'Doble');
+            document.getElementById("input-room-price")  && (document.getElementById("input-room-price").value  = record.price  || '');
             document.getElementById("input-room-status") && (document.getElementById("input-room-status").value = record.status || 'Disponible');
             return;
         }
         if (currentSection === "Consumo") {
-            document.getElementById("input-consumption-room") && (document.getElementById("input-consumption-room").value = record.room || '');
-            document.getElementById("input-consumption-item") && (document.getElementById("input-consumption-item").value = record.item || '');
+            document.getElementById("input-consumption-room")     && (document.getElementById("input-consumption-room").value     = record.room     || '');
+            document.getElementById("input-consumption-item")     && (document.getElementById("input-consumption-item").value     = record.item     || '');
             document.getElementById("input-consumption-category") && (document.getElementById("input-consumption-category").value = record.category || 'Restaurante');
-            document.getElementById("input-consumption-amount") && (document.getElementById("input-consumption-amount").value = record.amount || '');
+            document.getElementById("input-consumption-amount")   && (document.getElementById("input-consumption-amount").value   = record.amount   || '');
             return;
         }
         // FIX: "Huéspedes" con acento
         if (currentSection === "Huéspedes") {
-            document.getElementById("input-guest-name") && (document.getElementById("input-guest-name").value = record.name || '');
+            document.getElementById("input-guest-name")  && (document.getElementById("input-guest-name").value  = record.name  || '');
             document.getElementById("input-guest-email") && (document.getElementById("input-guest-email").value = record.email || '');
             document.getElementById("input-guest-phone") && (document.getElementById("input-guest-phone").value = record.phone || '');
             return;
         }
-        document.getElementById("input-guest") && (document.getElementById("input-guest").value = record.guestId || '');
-        document.getElementById("input-room") && (document.getElementById("input-room").value = record.room || '');
-        document.getElementById("input-price") && (document.getElementById("input-price").value = record.price || '');
-        document.getElementById("input-checkin") && (document.getElementById("input-checkin").value = record.checkin || '');
+        document.getElementById("input-guest")    && (document.getElementById("input-guest").value    = record.guestId  || '');
+        document.getElementById("input-room")     && (document.getElementById("input-room").value     = record.room     || '');
+        document.getElementById("input-price")    && (document.getElementById("input-price").value    = record.price    || '');
+        document.getElementById("input-checkin")  && (document.getElementById("input-checkin").value  = record.checkin  || '');
         document.getElementById("input-checkout") && (document.getElementById("input-checkout").value = record.checkout || '');
-        document.getElementById("input-channel") && (document.getElementById("input-channel").value = record.channel || 'direct');
-        document.getElementById("input-status") && (document.getElementById("input-status").value = record.status || 'pending');
+        document.getElementById("input-channel")  && (document.getElementById("input-channel").value  = record.channel  || 'direct');
+        document.getElementById("input-status")   && (document.getElementById("input-status").value   = record.status   || 'pending');
     }
 
     function openModal(record = null) {
@@ -1124,7 +1232,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         crudModal.classList.add("open");
         if (record && modalTitle && recordIdInput) {
             modalTitle.textContent = "Editar Registro";
-            recordIdInput.value = record.id;
+            recordIdInput.value    = record.id;
             fillFormForEdit(record);
         } else if (modalTitle && crudForm) {
             modalTitle.textContent = "Añadir Registro";
@@ -1136,7 +1244,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function closeModal() { if (crudModal) crudModal.classList.remove("open"); }
 
     if (btnCloseModal) btnCloseModal.addEventListener("click", closeModal);
-    if (btnAddRecord) btnAddRecord.addEventListener("click", () => openModal());
+    if (btnAddRecord)  btnAddRecord.addEventListener("click",  () => openModal());
 
     // Cerrar modal al hacer click fuera de la card
     if (crudModal) {
@@ -1147,9 +1255,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function findRecordById(id) {
         if (currentSection === "Habitaciones") return roomsData.find(r => r.id == id);
-        if (currentSection === "Consumo") return billingData.find(b => b.id == id);
+        if (currentSection === "Consumo")      return billingData.find(b => b.id == id);
         // FIX: "Huéspedes" con acento
-        if (currentSection === "Huéspedes") return guestsData.find(g => g.id == id);
+        if (currentSection === "Huéspedes")    return guestsData.find(g => g.id == id);
         return guestsReservationsData.find(g => g.id == id);
     }
 
@@ -1180,10 +1288,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const id = btn.getAttribute("data-id");
                 try {
                     // FIX: "Huéspedes" con acento
-                    if (currentSection === "Habitaciones") await deleteRoomFromSupabase(id);
-                    else if (currentSection === "Consumo") await deleteConsumptionFromSupabase(id);
-                    else if (currentSection === "Huéspedes") await deleteGuestFromSupabase(id);
-                    else await deleteReservationFromSupabase(id);
+                    if      (currentSection === "Habitaciones") await deleteRoomFromSupabase(id);
+                    else if (currentSection === "Consumo")      await deleteConsumptionFromSupabase(id);
+                    else if (currentSection === "Huéspedes")    await deleteGuestFromSupabase(id);
+                    else                                        await deleteReservationFromSupabase(id);
                     await loadAllDataFromSupabase();
                     renderDynamicModule();
                 } catch (error) {
@@ -1200,16 +1308,16 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (submitBtn?.style.display === "none") return;
 
             const targetId = recordIdInput?.value || null;
-            const dataObj = readFormData();
+            const dataObj  = readFormData();
 
             try {
                 if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Guardando...'; }
 
                 // FIX: "Huéspedes" con acento
-                if (currentSection === "Habitaciones") targetId ? await updateRoomInSupabase(targetId, dataObj) : await saveRoomToSupabase(dataObj);
-                else if (currentSection === "Consumo") targetId ? await updateConsumptionInSupabase(targetId, dataObj) : await saveConsumptionToSupabase(dataObj);
-                else if (currentSection === "Huéspedes") targetId ? await updateGuestInSupabase(targetId, dataObj) : await saveGuestToSupabase(dataObj);
-                else targetId ? await updateReservationInSupabase(targetId, dataObj) : await saveReservationToSupabase(dataObj);
+                if      (currentSection === "Habitaciones") targetId ? await updateRoomInSupabase(targetId, dataObj)         : await saveRoomToSupabase(dataObj);
+                else if (currentSection === "Consumo")      targetId ? await updateConsumptionInSupabase(targetId, dataObj)   : await saveConsumptionToSupabase(dataObj);
+                else if (currentSection === "Huéspedes")    targetId ? await updateGuestInSupabase(targetId, dataObj)         : await saveGuestToSupabase(dataObj);
+                else                                        targetId ? await updateReservationInSupabase(targetId, dataObj)   : await saveReservationToSupabase(dataObj);
 
                 await loadAllDataFromSupabase();
                 closeModal();
@@ -1225,7 +1333,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // ==========================================
     // 14. INTERRUPTOR DE TEMA
     // ==========================================
-    const root = document.documentElement;
+    const root       = document.documentElement;
     const savedTheme = localStorage.getItem("theme") || "light";
     root.setAttribute("data-theme", savedTheme);
 
@@ -1250,9 +1358,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     // 15. EVENTOS DE REPORTES
     // ==========================================
     const generateBtn = document.getElementById('btn-generate-pdf');
-    const previewBtn = document.getElementById('btn-preview-report');
+    const previewBtn  = document.getElementById('btn-preview-report');
     if (generateBtn) generateBtn.addEventListener('click', generateAndSaveReport);
-    if (previewBtn) previewBtn.addEventListener('click', generateReportPreview);
+    if (previewBtn)  previewBtn.addEventListener('click',  generateReportPreview);
 
     // ==========================================
     // 16. INICIALIZACIÓN
