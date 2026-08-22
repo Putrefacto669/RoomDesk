@@ -1753,9 +1753,20 @@ body {
 .cal-day.cal-empty { visibility: hidden; }
 
 .cal-day.cal-available { background: rgba(26, 204, 60, 0.14); }
-.cal-day.cal-occupied  { background: rgba(255, 159, 10, 0.22); color: #fff; }
-.cal-day.cal-reserved  { background: rgba(10, 132, 255, 0.22); color: #fff; }
+.cal-day.cal-occupied  { background: rgba(255, 159, 10, 0.22); color: #fff; cursor: pointer; transition: transform 0.15s ease; }
+.cal-day.cal-reserved  { background: rgba(10, 132, 255, 0.22); color: #fff; cursor: pointer; transition: transform 0.15s ease; }
 .cal-day.cal-past       { background: transparent; color: var(--text-sub); opacity: 0.4; }
+
+.cal-day.cal-occupied:hover,
+.cal-day.cal-reserved:hover {
+    transform: scale(1.12);
+    z-index: 2;
+}
+
+.cal-day[data-record-id].cal-past {
+    cursor: pointer;
+    opacity: 0.55;
+}
 
 .cal-day.cal-today {
     outline: 2px solid var(--icon-active);
