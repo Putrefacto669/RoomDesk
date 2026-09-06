@@ -4,7 +4,7 @@
 // Ubica este archivo en la RAÍZ del repo (mismo nivel que /Dashboard y /Login)
 // ============================================================
 
-const CACHE_NAME = 'roomdesk-v1';
+const CACHE_NAME = 'roomdesk-v4';
 
 // Archivos estáticos que se cachean en la instalación
 const STATIC_ASSETS = [
@@ -17,7 +17,9 @@ const STATIC_ASSETS = [
   '/Login/main.js',
   // CDN externos necesarios para funcionar offline
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js',
+  // jsPDF se usa como fallback para generar reportes sin conexión
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
 ];
 
 // ============================================================
@@ -72,31 +74,25 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
-  // 1. Supabase API → solo red, nunca caché
-  //    Los datos se manejan en IndexedDB desde script.js + db-offline.js
-  if (url.hostname.includes('supabase.co')) {
-    event.respondWith(
-      fetch(event.request).catch(() => {
-        // Si falla (sin internet), devolvemos un error JSON controlado
-        return new Response(
-          JSON.stringify({ error: 'offline', message: 'Sin conexión a Supabase' }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } }
-        );
-      })
-    );
+  // 0. Las mutaciones (POST/PUT/DELETE: guardar datos, SUBIR FOTOS, generar
+  //    reportes) NO se interceptan: el navegador las envía directo a la red.
+  //    Reenviar el body (p. ej. un archivo) a través del SW tiene bugs en
+  //    Chrome que rompen las subidas ("Failed to fetch" / 503).
+  if (event.request.method !== 'GET') {
     return;
   }
 
-  // 2. Servidor de PDFs → solo red
-  if (url.hostname.includes('onrender.com')) {
-    event.respondWith(
-      fetch(event.request).catch(() =>
-        new Response(
-          JSON.stringify({ error: 'offline', message: 'El servidor de PDFs no está disponible sin internet' }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } }
-        )
-      )
-    );
+  // 1. NUNCA interceptar Supabase (datos y subida de fotos) ni el servidor
+  //    de reportes (Render): van SIEMPRE directos a la red. Reenviarlos por
+  //    el SW provocó subidas rotas (errores RLS / "Failed to fetch").
+  //    Los CDN (GSAP, jsPDF, supabase-js) ya se precachean en STATIC_ASSETS,
+  //    así que tampoco hace falta interceptarlos.
+  if (url.hostname.includes('supabase.co') ||
+      url.hostname.includes('onrender.com') ||
+      url.hostname.includes('cdnjs.cloudflare.com') ||
+      url.hostname.includes('jsdelivr.net') ||
+      url.hostname.includes('googleapis.com') ||
+      url.hostname.includes('gstatic.com')) {
     return;
   }
 
