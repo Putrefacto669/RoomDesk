@@ -1,17 +1,24 @@
 /* ==========================================================================
-   VARIABLES DE DISEÑO (DEFAULT: DARK MODE)
+   TIPOGRAFÍA (Inter + Sora — cargadas por <link> en index.html)
+   ========================================================================== */
+
+/* ==========================================================================
+   VARIABLES DE DISEÑO (DEFAULT: DARK MODE — Verde Boscoso)
    ========================================================================== */
 :root {
-  --bg-color: #0a0a0c;
-  --blob-1: #0a84ff;
-  --blob-2: #bf5af2;
-  --blob-opacity: 0.4;
+  --bg-color: #07100a;
+  --blob-1: #2f855a;
+  --blob-2: #86b63c;
+  --blob-opacity: 0.32;
   
   --glass-bg: rgba(255, 255, 255, 0.04);
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-shadow: rgba(0, 0, 0, 0.5);
   --glass-highlight: rgba(255, 255, 255, 0.05);
   
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+  --font-display: 'Sora', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
   --text-main: #ffffff;
   --text-sub: #8e8e93;
   --input-bg: rgba(255, 255, 255, 0.05);
@@ -19,51 +26,53 @@
   --btn-border: rgba(255, 255, 255, 0.15);
   --btn-text: #ffffff;
   --btn-hover-bg: #ffffff;
-  --btn-hover-text: #0a0a0c;
+  --btn-hover-text: #07100a;
   
-  --accent-blue: #0a84ff;
-  --accent-glow: rgba(10, 132, 255, 0.3);
-  --avatar-circle-bg: #111a24;
+  --accent: #3fbf74;
+  --accent-2: #86b63c;
+  --accent-glow: rgba(63, 191, 116, 0.28);
+  --avatar-circle-bg: #0e2017;
   
   --error-color: #ff375f;
   --error-glow: rgba(255, 55, 95, 0.3);
 
   --input-line: rgba(255, 255, 255, 0.14);
-  --input-line-focus: var(--accent-blue);
+  --input-line-focus: var(--accent);
 }
 
 /* ==========================================================================
    VARIABLES DE DISEÑO (LIGHT MODE)
    ========================================================================== */
 body.light-mode {
-  --bg-color: #f2f2f7;
-  --blob-1: #007aff;
-  --blob-2: #af52de;
-  --blob-opacity: 0.25;
+  --bg-color: #eef4ef;
+  --blob-1: #2f855a;
+  --blob-2: #86b63c;
+  --blob-opacity: 0.22;
   
-  --glass-bg: rgba(255, 255, 255, 0.45);
+  --glass-bg: rgba(255, 255, 255, 0.55);
   --glass-border: rgba(0, 0, 0, 0.06);
   --glass-shadow: rgba(0, 0, 0, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.6);
   
   --text-main: #1c1c1e;
-  --text-sub: #68686e;
+  --text-sub: #5f6b63;
   --input-bg: rgba(0, 0, 0, 0.04);
-  --btn-bg: #1c1c1e;
+  --btn-bg: #1e7a49;
   --btn-border: transparent;
   --btn-text: #ffffff;
-  --btn-hover-bg: #007aff;
+  --btn-hover-bg: #1e7a49;
   --btn-hover-text: #ffffff;
   
-  --accent-blue: #007aff;
-  --accent-glow: rgba(0, 122, 255, 0.2);
-  --avatar-circle-bg: #e5f1fa;
+  --accent: #1e7a49;
+  --accent-2: #86b63c;
+  --accent-glow: rgba(30, 122, 73, 0.18);
+  --avatar-circle-bg: #e1efe5;
   
   --error-color: #ff375f;
   --error-glow: rgba(255, 55, 95, 0.25);
 
   --input-line: rgba(0, 0, 0, 0.2);
-  --input-line-focus: var(--accent-blue);
+  --input-line-focus: var(--accent);
 }
 
 /* ==========================================================================
@@ -83,7 +92,7 @@ html, body {
 
 body {
   background-color: var(--bg-color);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+  font-family: var(--font-sans);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -139,7 +148,7 @@ body::before {
 }
 
 .theme-toggle-btn:focus-visible {
-  outline: 2px solid var(--accent-blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -187,7 +196,7 @@ body:not(.light-mode) .moon-icon {
 .left-panel {
   width: 300px;
   flex-shrink: 0;
-  background: #0d0d10;
+  background: #0b1a12;
   border-right: 1px solid rgba(255, 255, 255, 0.06);
   padding: 2.5rem 2rem;
   display: flex;
@@ -197,14 +206,14 @@ body:not(.light-mode) .moon-icon {
   overflow: hidden;
 }
 
-/* Blobs decorativos del panel */
+/* Blobs decorativos del panel (verdes) */
 .left-panel::before {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle 160px at 15% 20%, rgba(10, 132, 255, 0.18), transparent),
-    radial-gradient(circle 130px at 85% 85%, rgba(191, 90, 242, 0.14), transparent);
+    radial-gradient(circle 160px at 15% 20%, rgba(47, 133, 90, 0.22), transparent),
+    radial-gradient(circle 130px at 85% 85%, rgba(134, 182, 60, 0.18), transparent);
   pointer-events: none;
   z-index: 0;
 }
@@ -228,11 +237,12 @@ body:not(.light-mode) .moon-icon {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: #0a84ff;
+  background: linear-gradient(135deg, #2f855a 0%, #86b63c 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(47, 133, 90, 0.4);
 }
 
 .lp-brand-icon svg {
@@ -242,10 +252,10 @@ body:not(.light-mode) .moon-icon {
 
 .lp-brand-name {
   font-size: 1.2rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #ffffff;
   letter-spacing: -0.2px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-display);
 }
 
 /* Badge */
@@ -253,8 +263,8 @@ body:not(.light-mode) .moon-icon {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: rgba(10, 132, 255, 0.1);
-  border: 1px solid rgba(10, 132, 255, 0.22);
+  background: rgba(63, 191, 116, 0.1);
+  border: 1px solid rgba(63, 191, 116, 0.24);
   border-radius: 20px;
   padding: 5px 12px;
   width: fit-content;
@@ -264,15 +274,15 @@ body:not(.light-mode) .moon-icon {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #0a84ff;
+  background: #3fbf74;
   flex-shrink: 0;
 }
 
 .lp-badge span {
   font-size: 0.72rem;
-  color: #4da6ff;
+  color: #6ad69b;
   font-weight: 500;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-sans);
   white-space: nowrap;
 }
 
@@ -281,7 +291,7 @@ body:not(.light-mode) .moon-icon {
   font-size: 0.85rem;
   color: rgba(255, 255, 255, 0.35);
   line-height: 1.65;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* Features */
@@ -328,20 +338,20 @@ body:not(.light-mode) .moon-icon {
   font-size: 0.82rem;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.78);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-sans);
 }
 
 .lp-feat-sub {
   font-size: 0.72rem;
   color: rgba(255, 255, 255, 0.28);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* Footer del panel */
 .lp-footer {
   font-size: 0.7rem;
   color: rgba(255, 255, 255, 0.15);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-family: var(--font-sans);
   padding-top: 1rem;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
@@ -392,8 +402,12 @@ form .svgContainer {
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.15);
   border: 1px solid var(--glass-border);
-  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.2),
+    0 0 0 1px rgba(63, 191, 116, 0.22),
+    0 0 42px var(--accent-glow);
   overflow: hidden;
+  transition: box-shadow 0.4s ease;
 }
 
 body.light-mode form .svgContainer {
@@ -446,7 +460,7 @@ form .inputGroup::after {
   left: 0;
   width: 100%;
   height: 2px;
-  background: var(--accent-blue);
+  background: var(--accent);
   border-radius: 2px;
   transform: scaleX(0);
   transform-origin: left center;
@@ -474,7 +488,7 @@ form label {
 }
 
 form .inputGroup:focus-within label {
-  color: var(--accent-blue);
+  color: var(--accent);
 }
 
 form input[type='text'], 
@@ -511,7 +525,7 @@ form input:focus::placeholder {
 form input[type='text']:focus, 
 form input[type='password']:focus {
   background-color: transparent;
-  border-bottom-color: var(--accent-blue);
+  border-bottom-color: var(--accent);
   box-shadow: none;
 }
 
@@ -584,7 +598,7 @@ form .inputGroup1 .helper1 {
 form .inputGroup1.focusWithText .helper1 {
   transform: translateY(-22px) scale(0.72);
   opacity: 0.9;
-  color: var(--accent-blue);
+  color: var(--accent);
 }
 
 /* Regla oculta necesaria para calcular el ancho dinámico del texto en main.js */
@@ -606,13 +620,13 @@ form button {
   display: block;
   width: 100%;
   height: 58px;
-  background: var(--accent-blue);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
   border: none;
   border-radius: 16px;
   font-size: 1.05rem;
   color: #ffffff;
   font-weight: 600;
-  font-family: inherit;
+  font-family: var(--font-sans);
   cursor: pointer;
   box-shadow: 0 4px 20px var(--accent-glow);
   transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
@@ -622,8 +636,9 @@ form button {
 }
 
 form button:hover {
-  background: color-mix(in srgb, var(--accent-blue) 85%, #fff);
-  box-shadow: 0 6px 24px var(--accent-glow);
+  box-shadow: 0 8px 28px var(--accent-glow);
+  transform: translateY(-1px);
+  filter: brightness(1.06);
 }
 
 form button:active {
@@ -631,7 +646,7 @@ form button:active {
 }
 
 form button:focus-visible {
-  outline: 2px solid var(--accent-blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -639,6 +654,68 @@ form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* ==========================================================================
+   TOGGLE MOSTRAR/OCULTAR CONTRASEÑA
+   ========================================================================== */
+.password-wrap {
+  position: relative;
+}
+
+.password-wrap input[type='password'],
+.password-wrap input[type='text'] {
+  padding-right: 46px;
+}
+
+.toggle-password {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  color: var(--text-sub);
+  box-shadow: none;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.toggle-password:hover {
+  opacity: 1;
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-50%);
+  filter: none;
+}
+
+.toggle-password svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.toggle-password:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+body.light-mode .toggle-password:hover {
+  background: rgba(0, 0, 0, 0.05);
 }
 
 /* ==========================================================================

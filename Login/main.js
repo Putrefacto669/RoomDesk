@@ -171,24 +171,24 @@ function updateMouthExpression(value) {
   
   if (curEmailIndex > 0) {
     if (value.includes('@')) {
-      // Boca grande (sorpresa/feliz)
+      // Boca grande (sorpresa/feliz) — escalado del grupo (sin plugin MorphSVG)
       mouthStatus = 'large';
-      gsap.to([mouthBG, mouthOutline, mouthMaskPath], { duration: 1, morphSVG: mouthLargeBG, ease: 'expo.out' });
+      gsap.to(mouth, { duration: 1, scaleX: 1.55, scaleY: 1.75, transformOrigin: 'center center', ease: 'expo.out' });
       gsap.to(tooth, { duration: 1, x: 3, y: -2, ease: 'expo.out' });
       gsap.to(tongue, { duration: 1, y: 2, ease: 'expo.out' });
       gsap.to([eyeL, eyeR], { duration: 1, scaleX: 0.65, scaleY: 0.65, transformOrigin: 'center center', ease: 'expo.out' });
     } else {
-      // Boca media
+      // Boca media — escalado del grupo (sin plugin MorphSVG)
       mouthStatus = 'medium';
-      gsap.to([mouthBG, mouthOutline, mouthMaskPath], { duration: 1, morphSVG: mouthMediumBG, ease: 'expo.out' });
+      gsap.to(mouth, { duration: 1, scaleX: 1.3, scaleY: 1.35, transformOrigin: 'center center', ease: 'expo.out' });
       gsap.to(tooth, { duration: 1, x: 0, y: 0, ease: 'expo.out' });
       gsap.to(tongue, { duration: 1, x: 0, y: 1, ease: 'expo.out' });
       gsap.to([eyeL, eyeR], { duration: 1, scaleX: 0.85, scaleY: 0.85, ease: 'expo.out' });
     }
   } else {
-    // Boca pequeña (normal)
+    // Boca pequeña (normal) — escalado del grupo (sin plugin MorphSVG)
     mouthStatus = 'small';
-    gsap.to([mouthBG, mouthOutline, mouthMaskPath], { duration: 1, morphSVG: mouthSmallBG, shapeIndex: 9, ease: 'expo.out' });
+    gsap.to(mouth, { duration: 1, scaleX: 1, scaleY: 1, transformOrigin: 'center center', ease: 'expo.out' });
     gsap.to(tooth, { duration: 1, x: 0, y: 0, ease: 'expo.out' });
     gsap.to(tongue, { duration: 1, y: 0, ease: 'expo.out' });
     gsap.to([eyeL, eyeR], { duration: 1, scaleX: 1, scaleY: 1, ease: 'expo.out' });
@@ -257,6 +257,22 @@ email.addEventListener('blur', onEmailBlur);
 email.addEventListener('input', onEmailInput);
 password.addEventListener('focus', onPasswordFocus);
 password.addEventListener('blur', onPasswordBlur);
+
+// ==========================================================================
+// 5.1 TOGGLE MOSTRAR/OCULTAR CONTRASEÑA
+// ==========================================================================
+const togglePasswordBtn = document.querySelector('#toggle-password');
+
+togglePasswordBtn?.addEventListener('click', () => {
+  const isHidden = password.type === 'password';
+  password.type = isHidden ? 'text' : 'password';
+  const show = togglePasswordBtn.querySelector('.eye-show');
+  const hide = togglePasswordBtn.querySelector('.eye-hide');
+  if (show) show.style.display = isHidden ? 'none' : 'block';
+  if (hide) hide.style.display = isHidden ? 'block' : 'none';
+  togglePasswordBtn.setAttribute('aria-label', isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  password.focus();
+});
 
 // ==========================================================================
 // 5. INICIALIZACIÓN DE BRAZOS
