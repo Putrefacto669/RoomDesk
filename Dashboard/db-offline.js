@@ -7,11 +7,11 @@
 const OfflineDB = (() => {
 
   const DB_NAME    = 'roomdesk-offline';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let db = null;
 
   // Tablas de datos y cola de sincronización
-  const STORES = ['rooms', 'reservations', 'guests', 'consumptions'];
+  const STORES = ['rooms', 'reservations', 'guests', 'consumptions', 'channels'];
 
   // ============================================================
   // INIT — abre (o crea) la base de datos IndexedDB
