@@ -7,7 +7,23 @@ const SUPABASE_URL = 'https://unkbcfqmgvfmxyvlcqpc.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVua2JjZnFtZ3ZmbXh5dmxjcXBjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTkyNjU4NCwiZXhwIjoyMDk1NTAyNTg0fQ.PwFyFmRzp0MjPwHZj685oWW4d0a3nTlV1ZTUP8Rmy78';
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// Cliente SOLO para subir fotos: sin persistencia de sesión ni recarga de
+// token de usuario. Al no haber sesión activa, Storage se autentica con la
+// API key (service_role) y no choca contra RLS de storage.objects, que sí
+// ocurre si se usa el token de usuario "authenticated" loggeado.
+const supabaseStorageClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false }
+});
+
 let currentPropertyId = localStorage.getItem('property_id') || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+
+// ============================================================
+// REPORTES PDF — servidor Python (ReportLab). URL centralizada
+// para poder cambiarla fácilmente (local o producción).
+// Sin conexión, el dashboard cae al generador jsPDF local.
+// ============================================================
+const REPORT_API_URL = 'https://roomdesk.onrender.com/api/generate-pdf';
+const REPORT_NAMES   = { reservations: 'Reservaciones', occupancy: 'Ocupación', guests: 'Huéspedes', revenue: 'Ingresos', consumptions: 'Consumos' };
 
 // ============================================================
 // FOTOS DE HABITACIONES — convención de carpetas
@@ -19,8 +35,52 @@ const PROPERTY_IMAGE_FOLDER = {
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22': 'hostal-el-portal'
 };
 
+// ============================================================
+// CONFIG. CANAL — canales de reserva configurables por propiedad.
+// Se guardan en la tabla "channels" (ver SQL-canales.sql en la raíz).
+// Si la tabla no existe aún, se usa esta lista de respaldo.
+// ============================================================
+const DEFAULT_CHANNELS = ['Booking.com', 'Airbnb', 'Directo Web', 'Directo'];
+
+// ============================================================
+// FOTOS SUBIDAS DESDE EL CRUD — se guardan en Supabase Storage
+// (bucket "room-photos", carpeta <propiedad>/<habitación>.jpg)
+// y se recuerda la URL pública en localStorage para usarla
+// como fuente preferida; si no hay foto subida, se cae a la
+// carpeta local assets/ (subida manual).
+// ============================================================
+function getRoomPhotoKey(folder, roomNumber) {
+    return `${folder}:${roomNumber}`;
+}
+
+function getUploadedRoomPhoto(roomNumber) {
+    try {
+        const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+        const map = JSON.parse(localStorage.getItem('room_photos') || '{}');
+        return map[getRoomPhotoKey(folder, roomNumber)] || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function setUploadedRoomPhoto(roomNumber, publicUrl) {
+    const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+    const map = JSON.parse(localStorage.getItem('room_photos') || '{}');
+    map[getRoomPhotoKey(folder, roomNumber)] = publicUrl;
+    localStorage.setItem('room_photos', JSON.stringify(map));
+}
+
+function clearUploadedRoomPhoto(roomNumber) {
+    const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+    const map = JSON.parse(localStorage.getItem('room_photos') || '{}');
+    delete map[getRoomPhotoKey(folder, roomNumber)];
+    localStorage.setItem('room_photos', JSON.stringify(map));
+}
+
 function getRoomImagePath(roomNumber) {
     const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+    const uploaded = getUploadedRoomPhoto(roomNumber);
+    if (uploaded) return uploaded;
     // encodeURIComponent evita que espacios/paréntesis en el número
     // (ej. "101 (6 camas)") rompan la URL de la imagen.
     // El ARCHIVO en disco debe llamarse igual, espacios y paréntesis incluidos.
@@ -134,7 +194,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function resetSessionTimeout() {
         clearTimeout(sessionTimeout);
         sessionTimeout = setTimeout(() => {
-            alert("Tu sesión ha expirado por inactividad");
+            showToast("Tu sesión ha expirado por inactividad", "warning");
             logout();
         }, 30 * 60 * 1000); // 30 minutos
     }
@@ -311,17 +371,146 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
 
+    async function loadChannelsFromSupabase() {
+        try {
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .select('*')
+                .eq('property_id', currentPropertyId)
+                .order('sort_order');
+
+            if (error) {
+                // El módulo funciona aunque la tabla aún no se haya creado (SQL-canales.sql)
+                if (/42P01|PGRST205|does not exist|schema cache/i.test(error.code + ' ' + error.message)) {
+                    channelsTableMissing = true;
+                    channelsData = [];
+                    console.warn('[Config. Canal] Tabla "channels" no encontrada. Crea el SQL (SQL-canales.sql) para activar la configuración.');
+                } else {
+                    throw error;
+                }
+                return;
+            }
+
+            channelsTableMissing = false;
+            channelsData = (data || []).map(ch => ({
+                id: ch.id,
+                name: ch.name,
+                is_active: !!ch.is_active,
+                sort_order: ch.sort_order
+            }));
+
+            // Si la propiedad no tiene canales configurados, sembrar los predeterminados.
+            if (channelsData.length === 0) {
+                await ensureDefaultChannels();
+            }
+            console.log('✅ Canales cargados:', channelsData.length);
+        } catch (error) {
+            console.error('Error al cargar canales:', error);
+        }
+    }
+
+    async function ensureDefaultChannels() {
+        try {
+            const { error } = await supabaseClient
+                .from('channels')
+                .insert(DEFAULT_CHANNELS.map((name, i) => ({
+                    property_id: currentPropertyId,
+                    name,
+                    is_active: true,
+                    sort_order: i + 1
+                })));
+            if (error) throw error;
+            await loadChannelsFromSupabase();
+        } catch (error) {
+            console.warn('[Config. Canal] No se pudieron sembrar canales iniciales:', error.message);
+        }
+    }
+
     async function loadAllDataFromSupabase() {
         console.log('🔄 Cargando datos desde Supabase...');
         setCardsLoading(true);
-        await Promise.all([
-            loadRoomsFromSupabase(),
-            loadGuestsFromSupabase(),
-            loadConsumptionsFromSupabase()
-        ]);
-        await loadReservationsFromSupabase();
-        setCardsLoading(false);
-        console.log('✅ Todos los datos cargados');
+        setTableSkeleton(true, 5, 5);
+        try {
+            await Promise.all([
+                loadRoomsFromSupabase(),
+                loadGuestsFromSupabase(),
+                loadConsumptionsFromSupabase(),
+                loadChannelsFromSupabase()
+            ]);
+            await loadReservationsFromSupabase();
+            console.log('✅ Todos los datos cargados');
+        } finally {
+            setCardsLoading(false);
+            setTableSkeleton(false);
+        }
+    }
+
+    // FIX: skeleton loader para la tabla mientras se cargan los datos
+    function setTableSkeleton(loading, cols = 5, rows = 5) {
+        if (!tableBody || !crudTableHead) return;
+        if (!loading) return;
+        crudTableHead.innerHTML = `<tr>${Array.from({ length: cols }).map(() => '<th></th>').join('')}</tr>`;
+        tableBody.innerHTML = Array.from({ length: rows })
+            .map(() => `<tr class="skeleton-row">${Array.from({ length: cols }).map(() => '<td><div class="skeleton-bar"></div></td>').join('')}</tr>`)
+            .join('');
+    }
+
+    // FIX: toasts no bloqueantes (reemplazan alert)
+    const toastIcons = { success: '✓', error: '!', warning: '⚠', info: 'ℹ' };
+    function showToast(message, type = 'success', duration = 3500) {
+        let container = document.getElementById('toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toast-container';
+            container.setAttribute('aria-live', 'polite');
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        toast.innerHTML = `<span class="toast-icon" aria-hidden="true">${toastIcons[type] || toastIcons.info}</span><span class="toast-msg">${message}</span>`;
+        container.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('show'));
+        setTimeout(() => {
+            toast.classList.remove('show');
+            setTimeout(() => toast.remove(), 320);
+        }, duration);
+    }
+
+    // FIX: confirmación personalizada no bloqueante (reemplaza confirm)
+    function confirmAction(message, { title = '¿Estás seguro?', okText = 'Eliminar' } = {}) {
+        return new Promise(resolve => {
+            const overlay   = document.getElementById('confirm-overlay');
+            const msgEl     = document.getElementById('confirm-message');
+            const titleEl   = document.getElementById('confirm-title');
+            const okBtn     = document.getElementById('confirm-ok');
+            const cancelBtn = document.getElementById('confirm-cancel');
+            if (!overlay || !okBtn) { resolve(true); return; }
+            if (message) msgEl.textContent = message;
+            if (title)   titleEl.textContent = title;
+            okBtn.textContent = okText;
+            overlay.style.display = 'flex';
+            requestAnimationFrame(() => overlay.classList.add('open'));
+
+            const done = (val) => {
+                overlay.classList.remove('open');
+                overlay.style.display = 'none';
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+                overlay.onclick = null;
+                resolve(val);
+            };
+            okBtn.onclick     = () => done(true);
+            cancelBtn.onclick = () => done(false);
+            overlay.onclick   = (e) => { if (e.target === overlay) done(false); };
+        });
+    }
+
+    // FIX: estado vacío reutilizable con ícono
+    function emptyStateRow(colspan, text) {
+        return `<tr class="row-empty"><td colspan="${colspan}" class="table-empty">
+                    <span class="empty-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/><path d="M8 11h6"/></svg></span>
+                    <span>${text}</span>
+                </td></tr>`;
     }
 
     // ==========================================
@@ -363,6 +552,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     let guestsReservationsData = [];
     let roomsData              = [];
     let billingData            = [];
+    let channelsData           = [];
+    let channelsTableMissing   = false;
     let currentSection         = "Dashboard";
 
     // ==========================================
@@ -442,7 +633,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!tbody) return;
 
         if (savedReports.length === 0) {
-            tbody.innerHTML = '<tr class="row-empty"><td colspan="5" style="text-align:center; color:var(--text-sub);">No hay reportes generados</td></tr>';
+            tbody.innerHTML = emptyStateRow(5, 'No hay reportes generados');
             return;
         }
 
@@ -473,15 +664,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     };
 
-    // FIX: renderStatusBadge usa variables CSS en vez de colores hardcodeados
+    // FIX: renderStatusBadge usa clases CSS (badge-status) en vez de estilos inline
     function renderStatusBadge(status) {
         const map = {
-            pending:   { label: 'Pendiente',  style: 'background:rgba(255,159,10,0.15); color:var(--warning-color);' },
-            confirmed: { label: 'Confirmada', style: 'background:rgba(26,204,60,0.15);  color:var(--success-color);' },
-            cancelled: { label: 'Cancelada',  style: 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'  }
+            pending:   { label: 'Pendiente',  cls: 'pending' },
+            confirmed: { label: 'Confirmada', cls: 'confirmed' },
+            cancelled: { label: 'Cancelada',  cls: 'cancelled' }
         };
-        const { label, style } = map[status] || map.pending;
-        return `<span class="badge-channel" style="${style} border:none; font-weight:700;">${label}</span>`;
+        const { label, cls } = map[status] || map.pending;
+        return `<span class="badge-status ${cls}">${label}</span>`;
+    }
+
+    // FIX: clase para el estado de las habitaciones (sin azules hardcodeados)
+    function roomStatusClass(status) {
+        if (status === 'Ocupada')       return 'room-occupied';
+        if (status === 'Mantenimiento') return 'room-maint';
+        return 'room-available';
     }
 
     function generateReportPreview() {
@@ -553,50 +751,169 @@ document.addEventListener("DOMContentLoaded", async () => {
         generateBtn.innerHTML = '⏳ Generando PDF...';
         generateBtn.disabled  = true;
 
-        const dataMap = {
-            reservations: guestsReservationsData.map(g => ({
-                name: g.name, room: g.room, checkin: g.checkin, checkout: g.checkout,
-                monto: g.price, channel: g.channel, email: g.email, phone: g.phone, status: g.status
-            })),
-            guests:       guestsData.map(g => ({ name: g.name, email: g.email, phone: g.phone })),
-            occupancy:    roomsData.map(r => ({ number: r.number, type: r.type, status: r.status, price: r.price })),
-            revenue:      guestsReservationsData.map(g => ({ name: g.name, monto: g.price })),
-            consumptions: billingData.map(b => ({ item: b.item, category: b.category, monto: b.amount, date: b.date }))
-        };
-
         try {
-            const response = await fetch('https://roomdesk.onrender.com/api/generate-pdf', {
-                method:  'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ report_type: reportType, data: dataMap[reportType] || [], fecha_inicio: dateFrom, fecha_fin: dateTo })
-            });
+            const dataMap = {
+                reservations: guestsReservationsData.map(g => ({
+                    name: g.name, room: g.room, checkin: g.checkin, checkout: g.checkout,
+                    monto: g.price, channel: g.channel, email: g.email, phone: g.phone, status: g.status
+                })),
+                guests:       guestsData.map(g => ({ name: g.name, email: g.email, phone: g.phone })),
+                occupancy:    roomsData.map(r => ({ number: r.number, type: r.type, status: r.status, price: r.price })),
+                revenue:      guestsReservationsData.map(g => ({ name: g.name, monto: g.price })),
+                consumptions: billingData.map(b => ({ item: b.item, category: b.category, monto: b.amount, date: b.date }))
+            };
+            const payload = { report_type: reportType, data: dataMap[reportType] || [], fecha_inicio: dateFrom, fecha_fin: dateTo };
 
-            if (!response.ok) {
-                const err = await response.json().catch(() => ({}));
-                throw new Error(err.error || `HTTP ${response.status}`);
+            let pdfBlob = null;
+            let usedServer = false;
+
+            if (!navigator.onLine) {
+                pdfBlob = generatePdfOffline(reportType, dataMap[reportType] || [], dateFrom, dateTo);
+            } else {
+                try {
+                    const response = await fetch(REPORT_API_URL, {
+                        method:  'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body:    JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const err = await response.json().catch(() => ({}));
+                        throw new Error(err.error || `HTTP ${response.status}`);
+                    }
+
+                    const blob = await response.blob();
+                    if (blob.type !== 'application/pdf') throw new Error('El servidor no devolvió un PDF válido.');
+                    pdfBlob = blob;
+                    usedServer = true;
+                } catch (error) {
+                    // Solo cae al generador local si es un problema de red / servidor inalcanzable.
+                    if (/offline|failed to fetch|network|503/i.test(error.message)) {
+                        pdfBlob = generatePdfOffline(reportType, dataMap[reportType] || [], dateFrom, dateTo);
+                    } else {
+                        showToast(`Error al generar el reporte: ${error.message}`, 'error');
+                        return;
+                    }
+                }
             }
 
-            const blob = await response.blob();
-            if (blob.type !== 'application/pdf') throw new Error('El servidor no devolvió un PDF válido.');
-
-            const url = window.URL.createObjectURL(blob);
+            const url = window.URL.createObjectURL(pdfBlob);
             const a   = Object.assign(document.createElement('a'), { style: 'display:none', href: url, download: `reporte_${reportType}_${Date.now()}.pdf` });
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
 
-            const names = { reservations: 'Reservaciones', occupancy: 'Ocupación', guests: 'Huéspedes', revenue: 'Ingresos', consumptions: 'Consumos' };
-            saveReportToLocal({ id: Date.now(), name: `reporte_${reportType}`, type: names[reportType] || reportType, date: new Date().toLocaleString(), size: `${Math.round(blob.size / 1024)} KB` });
-            alert('✅ PDF generado y descargado exitosamente');
-
-        } catch (error) {
-            console.error('Error al generar reporte:', error);
-            alert(`❌ Error al generar el reporte:\n${error.message}`);
+            saveReportToLocal({ id: Date.now(), name: `reporte_${reportType}`, type: REPORT_NAMES[reportType] || reportType, date: new Date().toLocaleString(), size: `${Math.round(pdfBlob.size / 1024)} KB` });
+            showToast(usedServer ? 'PDF generado y descargado exitosamente' : 'PDF generado en modo offline', usedServer ? 'success' : 'info');
         } finally {
             generateBtn.innerHTML = originalHTML;
             generateBtn.disabled  = false;
         }
+    }
+
+    // ==========================================
+    // GENERADOR OFFLINE (jsPDF) — solo se usa sin conexión
+    // o cuando el servidor Python no está disponible.
+    // ==========================================
+    function statusLabel(status) {
+        return ({ pending: 'Pendiente', confirmed: 'Confirmada', cancelled: 'Cancelada' })[status] || status;
+    }
+
+    function generatePdfOffline(reportType, rows, dateFrom, dateTo) {
+        if (typeof window.jspdf === 'undefined') {
+            throw new Error('La librería jsPDF no está disponible sin conexión. Conecta al menos una vez para activar el modo offline.');
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const pageWidth  = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+        const margins    = 16;
+        const lineH      = 7;
+
+        const config = {
+            reservations: { title: 'Reporte de Reservaciones', headers: ['Huésped', 'Habitación', 'Check-In', 'Check-Out', 'Monto', 'Estado'], rows: () => rows.map(r => [r.name, r.room, r.checkin, r.checkout, `Q${r.monto || 0}`, statusLabel(r.status)]) },
+            guests:       { title: 'Reporte de Huéspedes',     headers: ['Nombre', 'Email', 'Teléfono'], rows: () => rows.map(g => [g.name, g.email, g.phone || '']) },
+            occupancy:    { title: 'Reporte de Ocupación',     headers: ['N°', 'Tipo', 'Precio', 'Estado'], rows: () => rows.map(r => [r.number, r.type, `Q${r.price}`, r.status]) },
+            revenue:      { title: 'Reporte de Ingresos',      headers: ['Huésped', 'Monto'], rows: () => rows.map(g => [g.name, `Q${g.monto || 0}`]) },
+            consumptions: { title: 'Reporte de Consumos',      headers: ['Concepto', 'Categoría', 'Monto', 'Fecha'], rows: () => rows.map(b => [b.item, b.category, `Q${b.monto || 0}`, b.date || '']) }
+        }[reportType] || { title: 'Reporte', headers: ['Registros'], rows: () => rows.map(() => ['']) };
+
+        // Encabezado verde boscoso
+        doc.setFillColor(30, 122, 73);            // #1e7a49
+        doc.rect(0, 0, pageWidth, 28, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(15);
+        doc.text('RoomDesk', margins, 12);
+        doc.setFontSize(11);
+        doc.text(config.title, margins, 20);
+        doc.setFont('helvetica', 'normal');
+
+        const meta = `Generado: ${new Date().toLocaleString()}${dateFrom ? `  |  Período: ${dateFrom} → ${dateTo || 'actual'}` : ''}`;
+        doc.setFontSize(8.5);
+        doc.setTextColor(120, 120, 120);
+        doc.text(meta, margins, 34);
+
+        // Tabla
+        const colW = (pageWidth - 2 * margins) / Math.max(config.headers.length, 1);
+        const tableData = config.rows();
+        let y = 42;
+
+        doc.setFillColor(16, 30, 22);             // fila de cabeceras
+        doc.rect(margins, y, pageWidth - 2 * margins, lineH + 3, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        config.headers.forEach((h, i) => doc.text(h, margins + i * colW + 2, y + lineH));
+        doc.setFont('helvetica', 'normal');
+        y += lineH + 4;
+
+        tableData.forEach((row, idx) => {
+            if (y > pageHeight - 16) { doc.addPage(); y = 16; }
+            if (idx % 2 === 0) {
+                doc.setFillColor(238, 244, 239); // #eef4ef
+                doc.rect(margins, y, pageWidth - 2 * margins, lineH, 'F');
+            }
+            doc.setFontSize(8.5);
+            doc.setTextColor(40, 40, 40);
+            row.slice(0, config.headers.length).forEach((cell, i) => {
+                const wrapped = doc.splitTextToSize(String(cell), colW - 4);
+                doc.text(wrapped[0] || '', margins + i * colW + 2, y + lineH - 1);
+            });
+            y += lineH;
+        });
+
+        // Resumen para ingresos y ocupación
+        if (reportType === 'revenue') {
+            const total = rows.reduce((s, r) => s + (r.monto || 0), 0);
+            y += 6;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.setTextColor(30, 122, 73);
+            doc.text(`Total: Q${total.toFixed(2)}`, margins, y);
+        }
+        if (reportType === 'occupancy') {
+            const total    = rows.length;
+            const occupied = rows.filter(r => r.status === 'Ocupada').length;
+            y += 6;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.setTextColor(30, 122, 73);
+            doc.text(`Ocupadas: ${occupied} de ${total} (${total ? ((occupied / total) * 100).toFixed(1) : 0}%)`, margins, y);
+        }
+
+        // Pie de página con numeración
+        const pages = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pages; i++) {
+            doc.setPage(i);
+            doc.setFontSize(8);
+            doc.setTextColor(150, 150, 150);
+            doc.text(`RoomDesk — ${REPORT_NAMES[reportType] || reportType} · Página ${i}/${pages}`, pageWidth / 2, pageHeight - 8, { align: 'center' });
+        }
+
+        return doc.output('blob');
     }
 
     function mostrarModuloReportes() {
@@ -815,12 +1132,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     async function saveRoomToSupabase(roomData) {
         const { error } = await supabaseClient.from('rooms').insert({ property_id: currentPropertyId, number: roomData.number, type: roomData.type, status: roomData.status, price: roomData.price });
         if (error) throw error;
+        if (roomData.roomPhoto) {
+            try {
+                await uploadRoomPhoto(roomData.number, roomData.roomPhoto);
+            } catch (photoError) {
+                showToast(`Habitación guardada, pero la foto no se pudo subir: ${photoError.message}`, 'warning');
+            }
+        }
         console.log('✅ Habitación guardada');
     }
 
     async function updateRoomInSupabase(targetId, roomData) {
+        const oldRecord = roomsData.find(r => String(r.id) === String(targetId));
         const { error } = await supabaseClient.from('rooms').update({ number: roomData.number, type: roomData.type, status: roomData.status, price: roomData.price }).eq('id', targetId).eq('property_id', currentPropertyId);
         if (error) throw error;
+        if (roomData.roomPhoto) {
+            try {
+                await uploadRoomPhoto(roomData.number, roomData.roomPhoto);
+                // Si se renumeró la habitación, se borra la foto de la ruta anterior
+                if (oldRecord && oldRecord.number !== roomData.number) removeRoomPhoto(oldRecord.number);
+            } catch (photoError) {
+                showToast(`Habitación actualizada, pero la foto no se pudo subir: ${photoError.message}`, 'warning');
+            }
+        }
         console.log('✅ Habitación actualizada');
     }
 
@@ -828,6 +1162,57 @@ document.addEventListener("DOMContentLoaded", async () => {
         const { error } = await supabaseClient.from('rooms').delete().eq('id', id);
         if (error) throw error;
         console.log('✅ Habitación eliminada');
+    }
+
+    // ==========================================
+    // 11C2. FOTOS DE HABITACIONES (Supabase Storage)
+    // ==========================================
+    async function uploadRoomPhoto(roomNumber, file) {
+        const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+        const path   = `${folder}/${encodeURIComponent(roomNumber)}.jpg`;
+
+        // 1. Asegurar que el bucket exista y sea público.
+        //    "Bucket already exists" o "no autorizado para crearlo" se ignoran.
+        try {
+            await supabaseStorageClient.storage.createBucket('room-photos', { id: 'room-photos', name: 'room-photos', public: true });
+        } catch (bucketError) {
+            if (bucketError && !/already exists|exist/i.test(bucketError.message || '')) {
+                console.warn('[Foto] Aviso al crear bucket:', bucketError.message);
+            }
+        }
+
+        // 2. Subir (upsert reemplaza la foto anterior de la misma habitación).
+        const { data, error } = await supabaseStorageClient.storage
+            .from('room-photos')
+            .upload(path, file, { upsert: true, contentType: file.type || 'image/jpeg' });
+
+        // 3. Si el bucket aún no existía y la subida falló, suele bastar reintentar.
+        if (error && /bucket not found|NoSuchBucket/i.test(error.message)) {
+            const { data: retry, error: retryErr } = await supabaseStorageClient.storage
+                .from('room-photos')
+                .upload(path, file, { upsert: true, contentType: file.type || 'image/jpeg' });
+            if (retryErr) throw retryErr;
+            const { data: pubRetry } = supabaseStorageClient.storage.from('room-photos').getPublicUrl(path);
+            setUploadedRoomPhoto(roomNumber, pubRetry.publicUrl);
+            return pubRetry.publicUrl;
+        }
+        if (error) {
+            console.error('[Foto] Error al subir a Supabase Storage:', error);
+            throw error;
+        }
+
+        // 4. Guardar la URL pública para que getRoomImagePath la use como fuente preferida.
+        const { data: pub } = supabaseStorageClient.storage.from('room-photos').getPublicUrl(path);
+        setUploadedRoomPhoto(roomNumber, pub.publicUrl);
+        return pub.publicUrl;
+    }
+
+    async function removeRoomPhoto(roomNumber) {
+        const folder = PROPERTY_IMAGE_FOLDER[currentPropertyId] || 'default';
+        try {
+            await supabaseStorageClient.storage.from('room-photos').remove([`${folder}/${encodeURIComponent(roomNumber)}.jpg`]);
+        } catch (e) { /* si no existe, nada que borrar */ }
+        clearUploadedRoomPhoto(roomNumber);
     }
 
     // ==========================================
@@ -856,6 +1241,70 @@ document.addEventListener("DOMContentLoaded", async () => {
         const { error } = await supabaseClient.from('consumptions').delete().eq('id', id);
         if (error) throw error;
         console.log('✅ Consumo eliminado');
+    }
+
+    // ==========================================
+    // 11E. CRUD: CONFIG. CANAL (canales de reserva)
+    // ==========================================
+    async function saveChannelToSupabase(data) {
+        const { data: maxRow } = await supabaseClient
+            .from('channels')
+            .select('sort_order')
+            .eq('property_id', currentPropertyId)
+            .order('sort_order', { ascending: false })
+            .limit(1);
+        const nextOrder = (maxRow && maxRow.length > 0 ? maxRow[0].sort_order : 0) + 1;
+        const { error } = await supabaseClient.from('channels').insert({
+            property_id: currentPropertyId,
+            name: data.name,
+            is_active: data.is_active,
+            sort_order: nextOrder
+        });
+        if (error) throw error;
+        console.log('✅ Canal guardado');
+    }
+
+    async function updateChannelInSupabase(targetId, data) {
+        const payload = { name: data.name, is_active: data.is_active };
+        const { error } = await supabaseClient
+            .from('channels')
+            .update(payload)
+            .eq('id', targetId)
+            .eq('property_id', currentPropertyId);
+        if (error) throw error;
+        console.log('✅ Canal actualizado');
+    }
+
+    async function deleteChannelFromSupabase(id) {
+        const { error } = await supabaseClient.from('channels').delete().eq('id', id).eq('property_id', currentPropertyId);
+        if (error) throw error;
+        console.log('✅ Canal eliminado');
+    }
+
+    // Mueve un canal arriba/abajo intercambiando el sort_order con el vecino
+    async function moveChannelInSupabase(id, dir) {
+        const idx = channelsData.findIndex(ch => ch.id == id);
+        const otherIdx = dir === 'up' ? idx - 1 : idx + 1;
+        if (idx < 0 || otherIdx < 0 || otherIdx >= channelsData.length) return;
+        const a = channelsData[idx];
+        const b = channelsData[otherIdx];
+        // Dos UPDATE por id (más simple y seguro que un upsert parcial,
+        // que exigiría enviar todos los campos NOT NULL como "name").
+        const { error: errA } = await supabaseClient
+            .from('channels')
+            .update({ sort_order: b.sort_order })
+            .eq('id', a.id)
+            .eq('property_id', currentPropertyId);
+        if (errA) throw errA;
+        const { error: errB } = await supabaseClient
+            .from('channels')
+            .update({ sort_order: a.sort_order })
+            .eq('id', b.id)
+            .eq('property_id', currentPropertyId);
+        if (errB) throw errB;
+        await loadChannelsFromSupabase();
+        renderDynamicModule();
+        console.log('✅ Canal reordenado');
     }
 
     // ==========================================
@@ -891,13 +1340,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             const today = new Date().toISOString().split('T')[0];
 
             if (guestsReservationsData.length === 0) {
-                tableBody.innerHTML = '<tr class="row-empty"><td colspan="5" style="text-align:center; color:var(--text-sub); padding:32px;">No hay reservaciones para hoy.</td></tr>';
+                tableBody.innerHTML = emptyStateRow(5, 'No hay reservaciones para hoy');
             } else {
                 guestsReservationsData.forEach(guest => {
                     let badge = '';
-                    if      (guest.checkin  === today) badge = `<span class="badge-channel" style="background:rgba(26,204,60,0.15); color:var(--success-color); border:none;">➡ Entrada Hoy</span>`;
-                    else if (guest.checkout === today) badge = `<span class="badge-channel" style="background:rgba(255,55,95,0.15);  color:var(--danger-color);  border:none;">⬅ Salida Hoy</span>`;
-                    else                               badge = `<span class="badge-channel" style="color:var(--text-sub);">En Curso</span>`;
+                    if      (guest.checkin  === today) badge = `<span class="badge-status arrival">Entrada Hoy</span>`;
+                    else if (guest.checkout === today) badge = `<span class="badge-status departure">Salida Hoy</span>`;
+                    else                               badge = `<span class="badge-status inhouse">En Curso</span>`;
 
                     const tr = document.createElement("tr");
                     tr.setAttribute("data-record-id", guest.id);
@@ -905,7 +1354,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         <td><strong>${guest.name}</strong></td>
                         <td><span class="badge-channel" style="font-weight:700;">${guest.room}</span></td>
                         <td>${badge}</td>
-                        <td><span class="badge-channel" style="background:rgba(10,132,255,0.12);">${guest.channel}</span></td>
+                        <td><span class="badge-status channel">${guest.channel}</span></td>
                         <td style="color:var(--text-sub); font-size:12px;">Click en la fila para ver ficha</td>
                     `;
                     tableBody.appendChild(tr);
@@ -930,7 +1379,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (crudActionsPanel) crudActionsPanel.style.display    = "flex";
                 crudTableHead.innerHTML = `<tr><th>Huésped</th><th>Habitación</th><th>Check-In / Out</th><th>Precio</th><th>Canal</th><th>Estado</th><th>Contacto</th><th>Acciones</th></tr>`;
                 if (guestsReservationsData.length === 0) {
-                    tableBody.innerHTML = '<tr class="row-empty"><td colspan="8" style="text-align:center; color:var(--text-sub); padding:32px;">No hay reservaciones registradas.</td></tr>';
+                    tableBody.innerHTML = emptyStateRow(8, 'No hay reservaciones registradas');
                 } else {
                     guestsReservationsData.forEach(guest => {
                         const tr = document.createElement("tr");
@@ -940,7 +1389,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             <td><span class="badge-channel" style="font-weight:700;">${guest.room}</span></td>
                             <td>In: ${guest.checkin}<span class="cell-subtext">Out: ${guest.checkout}</span></td>
                             <td><strong>Q${guest.price}</strong>/Noche</td>
-                            <td><span class="badge-channel" style="background:rgba(10,132,255,0.12);">${guest.channel}</span></td>
+                            <td><span class="badge-status channel">${guest.channel}</span></td>
                             <td>${renderStatusBadge(guest.status)}</td>
                             <td>${guest.email}<span class="cell-subtext">${guest.phone}</span></td>
                             <td><div class="action-buttons">${editBtn(guest.id)}${deleteBtn(guest.id)}</div></td>
@@ -956,7 +1405,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Nombre</th><th>Correo Electrónico</th><th>Teléfono</th><th>Acciones</th></tr>`;
                 if (guestsData.length === 0) {
-                    tableBody.innerHTML = '<tr class="row-empty"><td colspan="4" style="text-align:center; color:var(--text-sub); padding:32px;">No hay huéspedes registrados.</td></tr>';
+                    tableBody.innerHTML = emptyStateRow(4, 'No hay huéspedes registrados');
                 } else {
                     guestsData.forEach(guest => {
                         const tr = document.createElement("tr");
@@ -977,15 +1426,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Foto</th><th>Nº Habitación</th><th>Tipología</th><th>Precio Base</th><th>Estado Actual</th><th>Acciones</th></tr>`;
                 if (roomsData.length === 0) {
-                    tableBody.innerHTML = '<tr class="row-empty"><td colspan="6" style="text-align:center; color:var(--text-sub); padding:32px;">No hay habitaciones registradas.</td></tr>';
+                    tableBody.innerHTML = emptyStateRow(6, 'No hay habitaciones registradas');
                 } else {
                     roomsData.forEach(room => {
-                        const statusStyles = {
-                            'Disponible':    'background:rgba(26,204,60,0.15);  color:var(--success-color);',
-                            'Ocupada':       'background:rgba(10,132,255,0.15); color:#0a84ff;',
-                            'Mantenimiento': 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'
-                        };
-                        const style = statusStyles[room.status] || statusStyles['Disponible'];
                         const tr = document.createElement("tr");
                         tr.setAttribute("data-record-id", room.id);
                         tr.innerHTML = `
@@ -995,7 +1438,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             <td><strong>${room.number}</strong></td>
                             <td>${room.type}</td>
                             <td><strong>Q${room.price}</strong>/Noche</td>
-                            <td><span class="badge-channel" style="${style} border:none;">${room.status}</span></td>
+                            <td><span class="badge-status ${roomStatusClass(room.status)}">${room.status}</span></td>
                             <td><div class="action-buttons">${editBtn(room.id)}${deleteBtn(room.id)}</div></td>
                         `;
                         tableBody.appendChild(tr);
@@ -1008,7 +1451,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (crudActionsPanel) crudActionsPanel.style.display = "flex";
                 crudTableHead.innerHTML = `<tr><th>Habitación</th><th>Concepto</th><th>Categoría</th><th>Fecha</th><th>Importe</th><th>Acciones</th></tr>`;
                 if (billingData.length === 0) {
-                    tableBody.innerHTML = '<tr class="row-empty"><td colspan="6" style="text-align:center; color:var(--text-sub); padding:32px;">No hay consumos registrados.</td></tr>';
+                    tableBody.innerHTML = emptyStateRow(6, 'No hay consumos registrados');
                 } else {
                     billingData.forEach(item => {
                         const tr = document.createElement("tr");
@@ -1020,6 +1463,37 @@ document.addEventListener("DOMContentLoaded", async () => {
                             <td>${item.date}</td>
                             <td><strong style="color:var(--success-color);">Q${item.amount.toFixed(2)}</strong></td>
                             <td><div class="action-buttons">${editBtn(item.id)}${deleteBtn(item.id)}</div></td>
+                        `;
+                        tableBody.appendChild(tr);
+                    });
+                }
+                break;
+
+            case "Config. Canal":
+                if (crudSubtitle)     crudSubtitle.textContent       = channelsTableMissing
+                    ? "Tabla de canales aún no creada. Ejecuta SQL-canales.sql y recarga."
+                    : "Canales por donde llegan tus reservas (Booking, Airbnb, Directo, etc.).";
+                if (crudActionsPanel) crudActionsPanel.style.display = "flex";
+                crudTableHead.innerHTML = `<tr><th>#</th><th>Canal</th><th>Estado</th><th>Acciones</th></tr>`;
+                if (channelsData.length === 0) {
+                    tableBody.innerHTML = channelsTableMissing
+                        ? emptyStateRow(4, 'Necesita la tabla "channels" (SQL-canales.sql) para configurar canales')
+                        : emptyStateRow(4, 'No hay canales configurados');
+                } else {
+                    channelsData.forEach((channel, index) => {
+                        const tr = document.createElement("tr");
+                        tr.setAttribute("data-record-id", channel.id);
+                        tr.innerHTML = `
+                            <td><span class="badge-channel" style="font-weight:700;">${index + 1}</span></td>
+                            <td><strong>${channel.name}</strong></td>
+                            <td><span class="badge-status ${channel.is_active ? 'confirmed' : 'channel-inactive'}">${channel.is_active ? 'Activo' : 'Inactivo'}</span></td>
+                            <td>
+                                <div class="action-buttons">
+                                    ${channelMoveBtn(channel.id, 'up', index === 0)}
+                                    ${channelMoveBtn(channel.id, 'down', index === channelsData.length - 1)}
+                                    ${editBtn(channel.id)}${deleteBtn(channel.id)}
+                                </div>
+                            </td>
                         `;
                         tableBody.appendChild(tr);
                     });
@@ -1047,6 +1521,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         </button>`;
     }
 
+    // Botones de orden (subir/bajar) exclusivos del módulo Config. Canal
+    function channelMoveBtn(id, dir, disabled) {
+        const arrow = dir === 'up'
+            ? '<path d="M12 19V5"></path><polyline points="5 12 12 5 19 12"></polyline>'
+            : '<path d="M12 5v14"></path><polyline points="19 12 12 19 5 12"></polyline>';
+        return `<button class="btn-icon chan-move" data-id="${id}" data-dir="${dir}" aria-label="${dir === 'up' ? 'Subir' : 'Bajar'}" ${disabled ? 'disabled' : ''}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${arrow}</svg>
+        </button>`;
+    }
+
     // ==========================================
     // 13. MODALES Y CRUD
     // ==========================================
@@ -1063,12 +1547,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                     <div class="detail-item"><label>Teléfono</label><p>${record.phone || '—'}</p></div>
                 </div>`;
         } else if (currentSection === "Habitaciones") {
-            const statusStyles = {
-                'Disponible':    'background:rgba(26,204,60,0.15);  color:var(--success-color);',
-                'Ocupada':       'background:rgba(10,132,255,0.15); color:#0a84ff;',
-                'Mantenimiento': 'background:rgba(255,55,95,0.15);  color:var(--danger-color);'
-            };
-            const style = statusStyles[record.status] || statusStyles['Disponible'];
             modalTitle.textContent = `Habitación ${record.number}`;
             modalFormFields.innerHTML = `
                 <img src="${getRoomImagePath(record.number)}" alt="Foto de la habitación ${record.number}" class="room-detail-photo" onerror="handleRoomImageError(this)">
@@ -1076,7 +1554,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     <div class="detail-item"><label>Número</label><p>${record.number}</p></div>
                     <div class="detail-item"><label>Tipología</label><p>${record.type}</p></div>
                     <div class="detail-item"><label>Precio por Noche</label><p>Q${record.price}</p></div>
-                    <div class="detail-item"><label>Estado Actual</label><p><span class="badge-channel" style="${style} border:none;">${record.status}</span></p></div>
+                    <div class="detail-item"><label>Estado Actual</label><p><span class="badge-status ${roomStatusClass(record.status)}">${record.status}</span></p></div>
                 </div>`;
         } else {
             modalTitle.textContent = "Ficha de Reservación";
@@ -1130,10 +1608,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     <div class="form-group">
                         <label>Canal</label>
                         <select id="input-channel" required>
-                            <option value="Booking.com">Booking.com</option>
-                            <option value="Airbnb">Airbnb</option>
-                            <option value="Directo Web">Directo Web</option>
-                            <option value="direct">Directo</option>
+                            ${(channelsData.filter(ch => ch.is_active).map(ch => `<option value="${ch.name}">${ch.name}</option>`).join('') || DEFAULT_CHANNELS.map(name => `<option value="${name}">${name}</option>`).join(''))}
                         </select>
                     </div>
                     <div class="form-group">
@@ -1184,7 +1659,34 @@ document.addEventListener("DOMContentLoaded", async () => {
                             <option value="Mantenimiento">Mantenimiento</option>
                         </select>
                     </div>
+                </div>
+                <div class="form-group">
+                    <label>Foto de la habitación</label>
+                    <div class="room-photo-upload">
+                        <div class="room-photo-preview-wrap">
+                            <img id="room-photo-preview" class="room-photo-preview room-photo-preview-empty" alt="Vista previa de la habitación">
+                        </div>
+                        <div class="room-photo-actions">
+                            <label class="room-photo-btn" for="input-room-photo">📷 Subir / Cambiar foto</label>
+                            <input type="file" id="input-room-photo" accept="image/*" hidden>
+                            <p class="cell-subtext">Se guarda en la nube (Supabase). Si subes una nueva, reemplaza la actual.</p>
+                        </div>
+                    </div>
                 </div>`;
+            const roomPhotoInput   = document.getElementById("input-room-photo");
+            const roomPhotoPreview = document.getElementById("room-photo-preview");
+            if (roomPhotoInput && roomPhotoPreview) {
+                roomPhotoInput.addEventListener("change", () => {
+                    const file = roomPhotoInput.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        roomPhotoPreview.src = ev.target.result;
+                        roomPhotoPreview.classList.remove('room-photo-preview-empty');
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
 
         } else if (currentSection === "Consumo") {
             const roomOptions = roomsData.map(r => `<option value="${r.number}">${r.number} — ${r.type}</option>`).join('');
@@ -1204,12 +1706,28 @@ document.addEventListener("DOMContentLoaded", async () => {
                     </div>
                 </div>
                 <div class="form-group"><label>Monto (Q)</label><input type="number" id="input-consumption-amount" step="0.01" required></div>`;
+
+        } else if (currentSection === "Config. Canal") {
+            modalFormFields.innerHTML = `
+                <div class="form-group">
+                    <label>Nombre del canal</label>
+                    <input type="text" id="input-channel-name" required placeholder="Ej. Expedia">
+                </div>
+                <div class="form-group">
+                    <label>Estado</label>
+                    <select id="input-channel-active" required>
+                        <option value="true">Activo</option>
+                        <option value="false">Inactivo</option>
+                    </select>
+                </div>
+                <p class="cell-subtext">Los canales activos aparecen en el formulario de Reservaciones.</p>`;
         }
     }
 
     function readFormData() {
-        if (currentSection === "Habitaciones") return { number: document.getElementById("input-room-number")?.value || "", type: document.getElementById("input-room-type")?.value || "Doble", price: parseFloat(document.getElementById("input-room-price")?.value || 0), status: document.getElementById("input-room-status")?.value || "Disponible" };
+        if (currentSection === "Habitaciones") return { number: document.getElementById("input-room-number")?.value || "", type: document.getElementById("input-room-type")?.value || "Doble", price: parseFloat(document.getElementById("input-room-price")?.value || 0), status: document.getElementById("input-room-status")?.value || "Disponible", roomPhoto: document.getElementById("input-room-photo")?.files?.[0] || null };
         if (currentSection === "Consumo")      return { room: document.getElementById("input-consumption-room")?.value || "", item: document.getElementById("input-consumption-item")?.value || "", category: document.getElementById("input-consumption-category")?.value || "Restaurante", amount: parseFloat(document.getElementById("input-consumption-amount")?.value || 0) };
+        if (currentSection === "Config. Canal")  return { name: document.getElementById("input-channel-name")?.value || "", is_active: document.getElementById("input-channel-active")?.value !== "false" };
         // FIX: "Huéspedes" con acento
         if (currentSection === "Huéspedes")    return { name: document.getElementById("input-guest-name")?.value || "", email: document.getElementById("input-guest-email")?.value || "", phone: document.getElementById("input-guest-phone")?.value || "" };
         return { guestId: document.getElementById("input-guest")?.value || "", room: document.getElementById("input-room")?.value || "", price: parseFloat(document.getElementById("input-price")?.value || 0), checkin: document.getElementById("input-checkin")?.value || "", checkout: document.getElementById("input-checkout")?.value || "", channel: document.getElementById("input-channel")?.value || "direct", status: document.getElementById("input-status")?.value || "pending" };
@@ -1221,6 +1739,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById("input-room-type")   && (document.getElementById("input-room-type").value   = record.type   || 'Doble');
             document.getElementById("input-room-price")  && (document.getElementById("input-room-price").value  = record.price  || '');
             document.getElementById("input-room-status") && (document.getElementById("input-room-status").value = record.status || 'Disponible');
+            const roomPhotoPreview = document.getElementById("room-photo-preview");
+            if (roomPhotoPreview) {
+                roomPhotoPreview.src = getRoomImagePath(record.number || '');
+                roomPhotoPreview.classList.remove('room-photo-preview-empty');
+            }
             return;
         }
         if (currentSection === "Consumo") {
@@ -1228,6 +1751,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById("input-consumption-item")     && (document.getElementById("input-consumption-item").value     = record.item     || '');
             document.getElementById("input-consumption-category") && (document.getElementById("input-consumption-category").value = record.category || 'Restaurante');
             document.getElementById("input-consumption-amount")   && (document.getElementById("input-consumption-amount").value   = record.amount   || '');
+            return;
+        }
+        if (currentSection === "Config. Canal") {
+            document.getElementById("input-channel-name")   && (document.getElementById("input-channel-name").value   = record.name     || '');
+            document.getElementById("input-channel-active") && (document.getElementById("input-channel-active").value = record.is_active ? "true" : "false");
             return;
         }
         // FIX: "Huéspedes" con acento
@@ -1276,6 +1804,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function findRecordById(id) {
         if (currentSection === "Habitaciones") return roomsData.find(r => r.id == id);
         if (currentSection === "Consumo")      return billingData.find(b => b.id == id);
+        if (currentSection === "Config. Canal") return channelsData.find(c => c.id == id);
         // FIX: "Huéspedes" con acento
         if (currentSection === "Huéspedes")    return guestsData.find(g => g.id == id);
         return guestsReservationsData.find(g => g.id == id);
@@ -1285,7 +1814,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.querySelectorAll("#crud-table-body tr:not(.row-empty)").forEach(row => {
             row.addEventListener("click", (e) => {
                 if (e.target.closest(".btn-icon")) return;
-                if (currentSection === "Consumo") return;
+                if (currentSection === "Consumo" || currentSection === "Config. Canal") return;
                 const recordId = row.getAttribute("data-record-id");
                 if (!recordId) return;
                 const record = findRecordById(recordId);
@@ -1301,21 +1830,41 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
         });
 
+        // Reordenar canales (módulo Config. Canal)
+        document.querySelectorAll(".chan-move").forEach(btn => {
+            btn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                const id  = btn.getAttribute("data-id");
+                const dir = btn.getAttribute("data-dir");
+                try {
+                    await moveChannelInSupabase(id, dir);
+                } catch (error) {
+                    showToast('Error al reordenar: ' + error.message, 'error');
+                }
+            });
+        });
+
         document.querySelectorAll(".delete-btn").forEach(btn => {
             btn.addEventListener("click", async (e) => {
                 e.stopPropagation();
-                if (!confirm('¿Estás seguro de eliminar este registro? Esta acción no se puede deshacer.')) return;
+                const ok = await confirmAction(
+                    'Esta acción no se puede deshacer. ¿Deseas continuar?',
+                    { title: '¿Eliminar registro?', okText: 'Sí, eliminar' }
+                );
+                if (!ok) return;
                 const id = btn.getAttribute("data-id");
                 try {
                     // FIX: "Huéspedes" con acento
                     if      (currentSection === "Habitaciones") await deleteRoomFromSupabase(id);
                     else if (currentSection === "Consumo")      await deleteConsumptionFromSupabase(id);
+                    else if (currentSection === "Config. Canal") await deleteChannelFromSupabase(id);
                     else if (currentSection === "Huéspedes")    await deleteGuestFromSupabase(id);
                     else                                        await deleteReservationFromSupabase(id);
                     await loadAllDataFromSupabase();
                     renderDynamicModule();
+                    showToast('Registro eliminado correctamente', 'success');
                 } catch (error) {
-                    alert('Error al eliminar: ' + error.message);
+                    showToast('Error al eliminar: ' + error.message, 'error');
                 }
             });
         });
@@ -1336,14 +1885,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                 // FIX: "Huéspedes" con acento
                 if      (currentSection === "Habitaciones") targetId ? await updateRoomInSupabase(targetId, dataObj)         : await saveRoomToSupabase(dataObj);
                 else if (currentSection === "Consumo")      targetId ? await updateConsumptionInSupabase(targetId, dataObj)   : await saveConsumptionToSupabase(dataObj);
+                else if (currentSection === "Config. Canal") targetId ? await updateChannelInSupabase(targetId, dataObj)     : await saveChannelToSupabase(dataObj);
                 else if (currentSection === "Huéspedes")    targetId ? await updateGuestInSupabase(targetId, dataObj)         : await saveGuestToSupabase(dataObj);
                 else                                        targetId ? await updateReservationInSupabase(targetId, dataObj)   : await saveReservationToSupabase(dataObj);
 
                 await loadAllDataFromSupabase();
                 closeModal();
                 renderDynamicModule();
+                showToast('Cambios guardados correctamente', 'success');
             } catch (error) {
-                alert('Error al guardar: ' + error.message);
+                showToast('Error al guardar: ' + error.message, 'error');
             } finally {
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Guardar Cambios'; }
             }
