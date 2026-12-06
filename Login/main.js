@@ -252,8 +252,16 @@ function onPasswordFocus() {
   coverEyes();
 }
 
-function onPasswordBlur() {
+function onPasswordBlur(event) {
+  // El botón del ojo forma parte del mismo control: mantener los ojos cubiertos
+  // cuando el foco pasa del campo al botón mediante teclado.
+  if (event.relatedTarget === togglePasswordBtn) return;
   uncoverEyes();
+}
+
+function onTogglePasswordBlur(event) {
+  // Descubrir los ojos solo cuando el foco abandona todo el control de contraseña.
+  if (event.relatedTarget !== password) uncoverEyes();
 }
 
 email.addEventListener('focus', onEmailFocus);
@@ -272,6 +280,10 @@ const togglePasswordBtn = document.querySelector('#toggle-password');
 togglePasswordBtn?.addEventListener('pointerdown', (event) => {
   event.preventDefault();
 });
+
+// Si se usa Tab, mantener la animación mientras el foco esté en el campo
+// o en el botón de visibilidad.
+togglePasswordBtn?.addEventListener('blur', onTogglePasswordBlur);
 
 togglePasswordBtn?.addEventListener('click', () => {
   const isHidden = password.type === 'password';
