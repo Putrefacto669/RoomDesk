@@ -269,7 +269,7 @@ const togglePasswordBtn = document.querySelector('#toggle-password');
 
 // Mantener el foco en el campo: evita disparar blur/uncover y luego focus/cover
 // al pulsar el botón con el ratón o una pantalla táctil.
-togglePasswordBtn?.addEventListener('mousedown', (event) => {
+togglePasswordBtn?.addEventListener('pointerdown', (event) => {
   event.preventDefault();
 });
 
