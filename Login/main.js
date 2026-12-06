@@ -289,6 +289,14 @@ togglePasswordBtn?.addEventListener('click', () => {
   const isHidden = password.type === 'password';
   password.type = isHidden ? 'text' : 'password';
 
+  // Sincronizar la expresión del Yeti con el estado de visibilidad:
+  // al mostrar la contraseña descubre los ojos; al ocultarla vuelve a cubrirlos.
+  if (isHidden) {
+    uncoverEyes();
+  } else {
+    coverEyes();
+  }
+
   const show = togglePasswordBtn.querySelector('.eye-show');
   const hide = togglePasswordBtn.querySelector('.eye-hide');
   if (show) show.style.display = isHidden ? 'none' : 'block';
