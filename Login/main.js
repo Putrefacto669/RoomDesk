@@ -199,16 +199,20 @@ function updateMouthExpression(value) {
  * Cubre los ojos con los brazos (al hacer focus en password)
  */
 function coverEyes() {
-  gsap.to(armL, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out' });
-  gsap.to(armR, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', delay: 0.1 });
+  // Evitar que una transición anterior deje los brazos en una posición intermedia.
+  gsap.killTweensOf([armL, armR]);
+  gsap.to(armL, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', overwrite: 'auto' });
+  gsap.to(armR, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', delay: 0.1, overwrite: 'auto' });
 }
 
 /**
  * Descubre los ojos (al hacer blur en password)
  */
 function uncoverEyes() {
-  gsap.to(armL, { duration: 0.7, x: -93, y: 220, rotation: 105, ease: 'quad.out' });
-  gsap.to(armR, { duration: 0.7, x: -93, y: 220, rotation: -105, ease: 'quad.out', delay: 0.05 });
+  // Cancelar cualquier animación de cobertura antes de descubrir los ojos.
+  gsap.killTweensOf([armL, armR]);
+  gsap.to(armL, { duration: 0.7, x: -93, y: 220, rotation: 105, ease: 'quad.out', overwrite: 'auto' });
+  gsap.to(armR, { duration: 0.7, x: -93, y: 220, rotation: -105, ease: 'quad.out', delay: 0.05, overwrite: 'auto' });
 }
 
 /**
@@ -248,8 +252,16 @@ function onPasswordFocus() {
   coverEyes();
 }
 
-function onPasswordBlur() {
+function onPasswordBlur(event) {
+  // El botón del ojo forma parte del mismo control: mantener los ojos cubiertos
+  // cuando el foco pasa del campo al botón mediante teclado.
+  if (event.relatedTarget === togglePasswordBtn) return;
   uncoverEyes();
+}
+
+function onTogglePasswordBlur(event) {
+  // Descubrir los ojos solo cuando el foco abandona todo el control de contraseña.
+  if (event.relatedTarget !== password) uncoverEyes();
 }
 
 email.addEventListener('focus', onEmailFocus);
@@ -263,15 +275,36 @@ password.addEventListener('blur', onPasswordBlur);
 // ==========================================================================
 const togglePasswordBtn = document.querySelector('#toggle-password');
 
+// Mantener el foco en el campo: evita disparar blur/uncover y luego focus/cover
+// al pulsar el botón con el ratón o una pantalla táctil.
+togglePasswordBtn?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+});
+
+// Si se usa Tab, mantener la animación mientras el foco esté en el campo
+// o en el botón de visibilidad.
+togglePasswordBtn?.addEventListener('blur', onTogglePasswordBlur);
+
 togglePasswordBtn?.addEventListener('click', () => {
   const isHidden = password.type === 'password';
   password.type = isHidden ? 'text' : 'password';
+
+  // Sincronizar la expresión del Yeti con el estado de visibilidad:
+  // al mostrar la contraseña descubre los ojos; al ocultarla vuelve a cubrirlos.
+  if (isHidden) {
+    uncoverEyes();
+  } else {
+    coverEyes();
+  }
+
   const show = togglePasswordBtn.querySelector('.eye-show');
   const hide = togglePasswordBtn.querySelector('.eye-hide');
   if (show) show.style.display = isHidden ? 'none' : 'block';
   if (hide) hide.style.display = isHidden ? 'block' : 'none';
+
   togglePasswordBtn.setAttribute('aria-label', isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña');
-  password.focus();
+  togglePasswordBtn.setAttribute('aria-pressed', String(isHidden));
+  // No llamar password.focus(): el foco se conserva desde mousedown.
 });
 
 // ==========================================================================
