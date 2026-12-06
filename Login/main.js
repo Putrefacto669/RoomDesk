@@ -199,16 +199,20 @@ function updateMouthExpression(value) {
  * Cubre los ojos con los brazos (al hacer focus en password)
  */
 function coverEyes() {
-  gsap.to(armL, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out' });
-  gsap.to(armR, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', delay: 0.1 });
+  // Evitar que una transición anterior deje los brazos en una posición intermedia.
+  gsap.killTweensOf([armL, armR]);
+  gsap.to(armL, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', overwrite: 'auto' });
+  gsap.to(armR, { duration: 0.45, x: -93, y: 2, rotation: 0, ease: 'quad.out', delay: 0.1, overwrite: 'auto' });
 }
 
 /**
  * Descubre los ojos (al hacer blur en password)
  */
 function uncoverEyes() {
-  gsap.to(armL, { duration: 0.7, x: -93, y: 220, rotation: 105, ease: 'quad.out' });
-  gsap.to(armR, { duration: 0.7, x: -93, y: 220, rotation: -105, ease: 'quad.out', delay: 0.05 });
+  // Cancelar cualquier animación de cobertura antes de descubrir los ojos.
+  gsap.killTweensOf([armL, armR]);
+  gsap.to(armL, { duration: 0.7, x: -93, y: 220, rotation: 105, ease: 'quad.out', overwrite: 'auto' });
+  gsap.to(armR, { duration: 0.7, x: -93, y: 220, rotation: -105, ease: 'quad.out', delay: 0.05, overwrite: 'auto' });
 }
 
 /**
@@ -263,15 +267,24 @@ password.addEventListener('blur', onPasswordBlur);
 // ==========================================================================
 const togglePasswordBtn = document.querySelector('#toggle-password');
 
+// Mantener el foco en el campo: evita disparar blur/uncover y luego focus/cover
+// al pulsar el botón con el ratón o una pantalla táctil.
+togglePasswordBtn?.addEventListener('mousedown', (event) => {
+  event.preventDefault();
+});
+
 togglePasswordBtn?.addEventListener('click', () => {
   const isHidden = password.type === 'password';
   password.type = isHidden ? 'text' : 'password';
+
   const show = togglePasswordBtn.querySelector('.eye-show');
   const hide = togglePasswordBtn.querySelector('.eye-hide');
   if (show) show.style.display = isHidden ? 'none' : 'block';
   if (hide) hide.style.display = isHidden ? 'block' : 'none';
+
   togglePasswordBtn.setAttribute('aria-label', isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña');
-  password.focus();
+  togglePasswordBtn.setAttribute('aria-pressed', String(isHidden));
+  // No llamar password.focus(): el foco se conserva desde mousedown.
 });
 
 // ==========================================================================
